@@ -39,3 +39,6 @@ frontend/.vite/
 *.duckdb
 *.duckdb.wal
 frontend/*.tsbuildinfo
+
+# Overnight run logs
+logs/
