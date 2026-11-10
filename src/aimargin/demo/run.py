@@ -50,7 +50,7 @@ def _write_gold(ctx: Context, sample: int = 240) -> int:
             rows.append({"call_id": records[i]["call_id"], "event_idx": records[i]["event_idx"],
                          "query_text": records[i]["query_text"], "gold_class": kind,
                          "labeller": "simulator (synthetic gold)"})
-    frame = pd.DataFrame(rows)
+    frame = pd.DataFrame(rows, columns=["call_id", "event_idx", "query_text", "gold_class", "labeller"])
     if len(frame) > sample:
         frame = frame.sample(n=sample, random_state=7)
     frame.to_csv(ctx.ws.manual / "query_labels_gold.csv", index=False)

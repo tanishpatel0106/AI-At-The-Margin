@@ -120,8 +120,10 @@ def classify_all(store: Store, master: pd.DataFrame | None) -> dict[str, Any]:
     mentioned = []
     queries = events["query_text"].tolist()
     for i in range(len(queries)):
-        found = index.find(queries[i] or "")
-        classes.append(classify_rule(queries[i], found))
+        # Missing queries come back as None or float NaN depending on the pandas version.
+        query = queries[i] if isinstance(queries[i], str) else None
+        found = index.find(query or "")
+        classes.append(classify_rule(query, found))
         mentioned.append(json.dumps(found))
     events["query_class"] = classes
     events["mentioned_tickers_json"] = mentioned
@@ -151,7 +153,13 @@ def cohen_kappa(a: list[str], b: list[str]) -> float | None:
 def gold_agreement(store: Store, gold_path: Path) -> dict[str, Any]:
     if not gold_path.exists():
         return {"n": 0, "kappa": None, "note": "no gold file"}
-    gold = pd.read_csv(gold_path, dtype=str).dropna(subset=["gold_class"])
+    try:
+        gold = pd.read_csv(gold_path, dtype=str)
+    except pd.errors.EmptyDataError:
+        gold = pd.DataFrame(columns=["call_id", "event_idx", "gold_class"])
+    if "gold_class" not in gold.columns:
+        return {"n": 0, "kappa": None, "note": "gold file has no gold_class column"}
+    gold = gold.dropna(subset=["gold_class"])
     if len(gold) == 0:
         return {"n": 0, "kappa": None, "note": "gold file empty: label at least 200 queries"}
     events = store.query("SELECT call_id, event_idx, query_class FROM search_events")
