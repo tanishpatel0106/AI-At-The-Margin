@@ -44,9 +44,36 @@ def stable_hash(obj: Any, length: int = 16) -> str:
 def write_json(path: Path, data: Any, indent: int | None = 2) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
+    # Strict JSON: browsers reject NaN / Infinity, so non-finite floats become null.
+    clean = _finite_only(data)
     with open(tmp, "w", encoding="utf-8") as handle:
-        json.dump(data, handle, ensure_ascii=False, indent=indent, default=_json_default)
+        json.dump(clean, handle, ensure_ascii=False, indent=indent, default=_json_default, allow_nan=False)
     os.replace(tmp, path)
+
+
+def _finite_only(value: Any) -> Any:
+    """Copy of ``value`` with every NaN / +-Infinity float (incl. numpy scalars and arrays) replaced by None."""
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, dict):
+        out = {}
+        keys = list(value.keys())
+        for i in range(len(keys)):
+            out[keys[i]] = _finite_only(value[keys[i]])
+        return out
+    if isinstance(value, (list, tuple)):
+        items = []
+        for i in range(len(value)):
+            items.append(_finite_only(value[i]))
+        return items
+    if isinstance(value, (str, int, bool)) or value is None:
+        return value
+    if hasattr(value, "tolist"):  # numpy arrays and scalars, pandas Series
+        try:
+            return _finite_only(value.tolist())
+        except Exception:
+            return value
+    return value
 
 
 def read_json(path: Path, default: Any = None) -> Any:

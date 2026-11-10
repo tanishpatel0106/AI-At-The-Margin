@@ -49,7 +49,15 @@ const DataContext = createContext<Ctx | null>(null);
 async function getJSON<T>(url: string): Promise<T> {
   const res = await fetch(url, { cache: "no-store" });
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-  return (await res.json()) as T;
+  const text = await res.text();
+  try {
+    return JSON.parse(text) as T;
+  } catch (e) {
+    const hint = text.trimStart().startsWith("<")
+      ? "the server returned an HTML page instead of JSON (is `aim dashboard serve` the server you opened?)"
+      : "the file is not valid JSON (re-export it with `aim dashboard export`)";
+    throw new Error(`${url}: ${hint}. ${String(e)}`);
+  }
 }
 
 export function DataProvider({ children }: { children: React.ReactNode }) {
