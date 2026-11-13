@@ -119,17 +119,11 @@ def classify_all(store: Store, master: pd.DataFrame | None) -> dict[str, Any]:
     index = MentionIndex(master, holdings)
     classes = []
     mentioned = []
-<<<<<<< HEAD
-    queries = events["query_text"].tolist()
+    queries = visible["query_text"].tolist()
     for i in range(len(queries)):
         # Missing queries come back as None or float NaN depending on the pandas version.
         query = queries[i] if isinstance(queries[i], str) else None
         found = index.find(query or "")
-=======
-    queries = visible["query_text"].tolist()
-    for query in queries:
-        found = index.find(query)
->>>>>>> dda3330 (Add DeepSeek and Kimi pilot support)
         classes.append(classify_rule(query, found))
         mentioned.append(json.dumps(found))
     visible["query_class"] = classes
