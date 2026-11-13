@@ -1,0 +1,125 @@
+{
+  "project": {
+    "slug": "ai-at-the-margin",
+    "title": "AI at the Margin: Replicating an LLM stock-picking experiment on OpenAI and Anthropic models",
+    "description": "A reproducible pipeline that asks twelve language models for stock portfolios, resolves every ticker to an issuer with WRDS data and measures each book on a Barra-style factor model.",
+    "year": 2026,
+    "repoUrl": "https://github.com/ai-at-the-margin/AIM-Replication",
+    "liveUrl": null,
+    "stack": [
+      "Python",
+      "pandas",
+      "NumPy",
+      "SciPy",
+      "DuckDB",
+      "Apache Parquet",
+      "asyncio and httpx",
+      "RapidFuzz",
+      "WRDS (Compustat, Capital IQ, I/B/E/S, CRSP)",
+      "OpenAI Responses API",
+      "Anthropic Messages API",
+      "Barra-style factor model",
+      "Bootstrap and permutation tests",
+      "Principal component analysis",
+      "React",
+      "TypeScript",
+      "Tailwind CSS",
+      "Recharts",
+      "pytest"
+    ],
+    "metrics": [
+      {
+        "value": "12",
+        "label": "OpenAI and Anthropic models compared"
+      },
+      {
+        "value": "2,640",
+        "label": "planned model calls across three stages"
+      },
+      {
+        "value": "7",
+        "label": "factor exposures measured for every portfolio"
+      },
+      {
+        "value": "12",
+        "label": "dashboard pages"
+      }
+    ],
+    "sections": [
+      {
+        "label": "Paper and question",
+        "text": "I replicated the LLM portfolio experiment in OMI Advisory and Man Group's July 2026 paper, Artificial Intelligence, Alpha and the Architecture of Markets. The paper asks what a marginal AI investor would buy: when language models are asked for a ten-stock portfolio, do they converge on the same names, and do their books carry a consistent factor tilt? I rebuilt the full pipeline on twelve OpenAI and Anthropic models, keeping every choice the paper leaves open in configuration and a deviations log. The team later added DeepSeek and Kimi models for a pilot."
+      },
+      {
+        "label": "Data",
+        "text": "All market data comes from WRDS. I used Compustat daily prices for North America and global markets, Compustat FX, the Fama-French risk-free rate, point-in-time Compustat Snapshot fundamentals with a restated fallback, I/B/E/S forward earnings and Capital IQ as the security master. Each input has a primary and a fallback source, and a verification step probes table schemas at run time and picks a working source. It also computes an effective latest date for each table, which drops erroneous future-dated rows, and moves the as-of date back if prices or FX do not cover it."
+      },
+      {
+        "label": "Portfolio collection",
+        "text": "I wrote adapters for the OpenAI Responses API and the Anthropic Messages API that capture web-search queries, handle paused turns and record refusals. The design has three stages: four free-form framings asked 30 times per model, four 300 to 400 word institutional mandates asked 15 times, and the same eight prompts rerun on four models with web search available. That is 2,640 planned calls. The asynchronous runner retries transport errors with backoff, never retries refusals or malformed answers, resumes by deterministic call id, enforces a budget cap per stage and refuses to spend without a matching dry run."
+      },
+      {
+        "label": "Ticker resolution",
+        "text": "Models write tickers in many formats, such as BRK.B, 0700.HK, 600519.SS or ASML NA, so I built a resolver that maps each one to an issuer. It normalises the string against 30 canonical exchange codes, matches the ticker and exchange in Capital IQ, falls back to Compustat, and then to fuzzy matching on company names. Share classes, ADRs and cross-listings collapse to one issuer through the Capital IQ company id, so GOOGL and GOOG, or TSM and 2330.TW, count as the same name. Matches below a confidence threshold go to a review file."
+      },
+      {
+        "label": "Factor model",
+        "text": "Barra is not licensed on the account, so I built a Barra-style replica. It measures seven exposures for every issuer: size, value, quality, momentum, residual volatility, low volatility and beta. Returns are daily USD total returns. Momentum is an EWMA-weighted 504-day excess return lagged 21 days, with a simple 12-1 month return as a robustness check. Quality averages profitability, leverage, earnings variability and accruals. Each descriptor is winsorised and standardised against an estimation universe that approximates MSCI ACWI, so a book's loading is in standard deviations. Missing data stays missing and flagged rather than zero-filled."
+      },
+      {
+        "label": "Analysis and dashboard",
+        "text": "The analysis reproduces the paper's seven figures and adds new measures. It computes Jaccard name overlap with bootstrap confidence intervals over 2,000 draws, mandate effects with permutation tests, a four-part compliance test, web-search invocation rates and a rule-based query classifier scored with Cohen's kappa. The new analytics include a PCA of every book in factor space, an aggregate AI crowd book against market weights, and an implied information date that re-measures momentum books zero to 18 months back. I built a React dashboard with twelve pages over the exported results."
+      },
+      {
+        "label": "What it shows",
+        "text": "The pipeline measures how much models agree on names as the prompt becomes more specific, whether different names still produce similar factor positions, whether a mandate moves the factor it targets, and whether web search changes a momentum book. The screenshots come from the synthetic demo, which runs the whole design on simulated models and a synthetic market without API keys or WRDS access. In that demo the resolver matched 35,011 of 35,158 holdings. Demo numbers test the code path only and are not research results; the dashboard labels every page as synthetic."
+      }
+    ],
+    "images": [
+      {
+        "file": "aim-1.png",
+        "alt": "Dashboard overview for the synthetic demo dataset: project summary and eight KPI cards for calls completed, valid portfolios, spend, holdings resolved, search use, estimation universe size and refusal rate."
+      },
+      {
+        "file": "aim-2.png",
+        "alt": "Name overlap page: a 12 by 12 heatmap of mean Jaccard overlap between every pair of models for bare-request prompts, beside consensus names and the most frequently picked issuers, all from synthetic demo data."
+      },
+      {
+        "file": "aim-3.png",
+        "alt": "Factor profiles page: every synthetic demo portfolio plotted on the first two principal components of its factor loadings, coloured by provider, next to a chart of name distance against factor distance."
+      },
+      {
+        "file": "aim-4.png",
+        "alt": "Mandates page: a heatmap of mean factor loading for each of the Value, Quality, Momentum and Unconstrained mandates, and per-model bars of the change in the targeted factor, from synthetic demo data."
+      },
+      {
+        "file": "aim-5.png",
+        "alt": "Search and queries page: dumbbell charts comparing momentum loadings offline and with web search available, by task and by model, above a heatmap of search invocation rates, from synthetic demo data."
+      },
+      {
+        "file": "aim-6.png",
+        "alt": "AI crowd book page: KPI cards for the aggregate book, bars comparing crowd weight with market weight for the top 20 names, and the crowd book's factor exposures, from synthetic demo data."
+      },
+      {
+        "file": "aim-7.png",
+        "alt": "Information date page: momentum loadings of offline Momentum-mandate books re-measured zero to 18 months back for each OpenAI model, and a scatter of implied against stated knowledge cutoff, from synthetic demo data."
+      },
+      {
+        "file": "aim-8.png",
+        "alt": "Portfolio explorer with one simulated call opened: the call's factor loadings and its ten holdings, showing each ticker as written, the resolved issuer, the match method, weight, sector and exposures."
+      }
+    ]
+  },
+  "experience": {
+    "company": "Columbia University and Man Group",
+    "title": "Quantitative Researcher",
+    "date": "September 2026 - Present",
+    "description": "Replicating LLM portfolio research with WRDS data",
+    "responsibilities": [
+      "Built a collection pipeline that plans 2,640 calls to 12 OpenAI and Anthropic models across free-form, mandate and web-search stages, with dry-run cost estimates, retries and a budget cap per stage.",
+      "Designed a ticker resolver that maps model-written tickers to issuers through Capital IQ, Compustat and fuzzy name matching across 30 canonical exchange codes, collapsing share classes, ADRs and cross-listings.",
+      "Implemented a Barra-style factor model on WRDS data that measures 7 exposures per issuer, using point-in-time fundamentals and fallback sources chosen by run-time schema probes.",
+      "Delivered analyses behind the paper's 7 figures plus new crowding, factor-space and information-date measures, shown in a 12-page React dashboard and covered by 67 pytest tests."
+    ]
+  }
+}
