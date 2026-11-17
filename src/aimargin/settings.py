@@ -129,14 +129,25 @@ class Config:
     schema: dict[str, Any]
     prompts: dict[str, Any]
 
-    def model_list(self, include_optional: bool = False) -> list[dict[str, Any]]:
+    def model_list(self, include_optional: bool = False, roster: str | None = None) -> list[dict[str, Any]]:
+        """Configured models; ``roster`` keeps only that roster's members (None = every roster)."""
         rows = self.models.get("models", [])
         out = []
         for i in range(len(rows)):
             if rows[i].get("optional") and not include_optional:
                 continue
+            if roster is not None and roster not in model_rosters(rows[i]):
+                continue
             out.append(rows[i])
         return out
+
+    def rosters(self) -> list[str]:
+        names: list[str] = []
+        for model in self.models.get("models", []):
+            for name in model_rosters(model):
+                if name not in names:
+                    names.append(name)
+        return names
 
     def model(self, model_id: str) -> dict[str, Any]:
         rows = self.models.get("models", [])
@@ -147,6 +158,25 @@ class Config:
 
     def provider(self, name: str) -> dict[str, Any]:
         return self.models.get("providers", {}).get(name, {})
+
+
+DEFAULT_ROSTER = "paper"
+
+
+def model_rosters(model: dict[str, Any]) -> list[str]:
+    """Rosters a model belongs to; models without the field are the paper's roster."""
+    return list(model.get("rosters") or [DEFAULT_ROSTER])
+
+
+def model_stages(model: dict[str, Any], roster: str | None = None) -> list[str]:
+    """Stages a model runs in, with an optional per-roster override (``roster_stages``)."""
+    override = (model.get("roster_stages") or {}).get(roster) if roster else None
+    return list(override if override is not None else (model.get("stages") or []))
+
+
+def api_model_id(model: dict[str, Any]) -> str:
+    """The id sent to the provider; ``id`` stays unique across hosts serving the same model."""
+    return str(model.get("api_model") or model["id"])
 
 
 def load_config(config_dir: Path | None = None) -> Config:

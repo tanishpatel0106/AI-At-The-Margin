@@ -95,18 +95,28 @@ def _check_batch(specs) -> None:
         raise click.ClickException(str(exc)) from exc
 
 
-def _plan_collection(ctx: Context, stage: str, pilot: int | None):
+def _plan_collection(ctx: Context, stage: str, pilot: int | None, roster: str = "paper"):
     from .collect.planner import plan_stage
 
     try:
-        return plan_stage(ctx.config, stage, pilot)
+        return plan_stage(ctx.config, stage, pilot, roster)
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc
 
 
 # ------------------------------------------------------------- Phases 1, 2, 5
-def _dryrun_marker(ctx: Context, stage: str, pilot: int | None):
-    return ctx.ws.processed / f"dryrun_{stage}{'_pilot' + str(pilot) if pilot else ''}.json"
+def _dryrun_marker(ctx: Context, stage: str, pilot: int | None, roster: str = "paper"):
+    suffix = ("_pilot" + str(pilot) if pilot else "") + ("" if roster == "paper" else "_" + roster)
+    return ctx.ws.processed / f"dryrun_{stage}{suffix}.json"
+
+
+def _roster_flag(roster: str) -> str:
+    return "" if roster == "paper" else f" --roster {roster}"
+
+
+ROSTER_OPTION = click.option("--roster", default="paper", show_default=True,
+                             help="Model roster from config/models.yaml: `paper` (the study) or `budget` "
+                                  "(free and low-cost models).")
 
 
 @main.command()
@@ -114,13 +124,14 @@ def _dryrun_marker(ctx: Context, stage: str, pilot: int | None):
 @click.option("--dry-run", is_flag=True, help="Show planned calls and estimated cost; required before collecting.")
 @click.option("--pilot", type=int, default=None, help="Only the first N repetitions per cell.")
 @click.option("--batch", is_flag=True, help="Price Stages A/B at the Batch API discount.")
+@ROSTER_OPTION
 @click.pass_obj
-def plan(obj: dict, stage: str, dry_run: bool, pilot: int | None, batch: bool) -> None:
+def plan(obj: dict, stage: str, dry_run: bool, pilot: int | None, batch: bool, roster: str) -> None:
     """Expand the design into calls and estimate the cost."""
     from .collect.cost import estimate_plan, summarise_estimate
 
     ctx = _ctx(obj)
-    specs = _plan_collection(ctx, stage, pilot)
+    specs = _plan_collection(ctx, stage, pilot, roster)
     if batch:
         _check_batch(specs)
     calls = ctx.store.query("SELECT * FROM calls")
@@ -129,8 +140,11 @@ def plan(obj: dict, stage: str, dry_run: bool, pilot: int | None, batch: bool) -
     with pd.option_context("display.width", 160, "display.max_rows", 200):
         click.echo(summary.to_string(index=False))
     total = float(estimate["est_cost_usd"].sum()) if len(estimate) else 0.0
-    click.echo(f"\nStage {stage}: {len(specs):,} planned calls, estimated ${total:,.2f}"
+    click.echo(f"\nStage {stage}{_roster_flag(roster)}: {len(specs):,} planned calls, estimated ${total:,.2f}"
                + (" (batch pricing)" if batch else ""))
+    cap = _budget_cap(ctx, stage, roster)
+    if cap is not None:
+        click.echo(f"budget guard for this stage: ${cap:,.2f}")
     unverified = summary[summary["price_verified"] == False]["model"].tolist()  # noqa: E712
     if len(unverified) > 0:
         click.echo(f"note: placeholder prices (set conservatively) for {', '.join(unverified)}")
@@ -138,9 +152,19 @@ def plan(obj: dict, stage: str, dry_run: bool, pilot: int | None, batch: bool) -
         ids = []
         for i in range(len(specs)):
             ids.append(specs[i].call_id)
-        write_json(_dryrun_marker(ctx, stage, pilot), {"plan_hash": stable_hash(ids), "calls": len(specs),
-                                                       "estimated_usd": total})
-        click.echo(f"dry run recorded: {_dryrun_marker(ctx, stage, pilot).name}")
+        marker = _dryrun_marker(ctx, stage, pilot, roster)
+        write_json(marker, {"plan_hash": stable_hash(ids), "calls": len(specs), "estimated_usd": total,
+                            "roster": roster})
+        click.echo(f"dry run recorded: {marker.name}")
+
+
+def _budget_cap(ctx: Context, stage: str, roster: str) -> float | None:
+    collection = ctx.config.experiment.get("collection", {})
+    by_roster = (collection.get("budget_cap_usd_by_roster") or {}).get(roster) or {}
+    if stage in by_roster:
+        return float(by_roster[stage])
+    cap = (collection.get("budget_cap_usd") or {}).get(stage)
+    return None if cap is None else float(cap)
 
 
 @main.command()
@@ -150,29 +174,45 @@ def plan(obj: dict, stage: str, dry_run: bool, pilot: int | None, batch: bool) -
 @click.option("--resume", is_flag=True, help="Also retry calls that previously failed with transport errors.")
 @click.option("--skip-verify", is_flag=True)
 @click.option("--yes", is_flag=True, help="Do not ask for confirmation.")
+@ROSTER_OPTION
+@click.option("--model", "models", multiple=True, help="Only these model ids from the roster (repeatable).")
 @click.pass_obj
-def collect(obj: dict, stage: str, pilot: int | None, batch: bool, resume: bool, skip_verify: bool, yes: bool) -> None:
+def collect(obj: dict, stage: str, pilot: int | None, batch: bool, resume: bool, skip_verify: bool, yes: bool,
+            roster: str, models: tuple[str, ...]) -> None:
     """Send the planned calls (idempotent; resumable)."""
     from .collect import batch as batch_mod
     from .collect.runner import Runner, summarise_calls
 
     ctx = _ctx(obj)
-    specs = _plan_collection(ctx, stage, pilot)
+    specs = _plan_collection(ctx, stage, pilot, roster)
     ids = []
     for i in range(len(specs)):
         ids.append(specs[i].call_id)
-    marker = read_json(_dryrun_marker(ctx, stage, pilot), default=None)
+    marker = read_json(_dryrun_marker(ctx, stage, pilot, roster), default=None)
     if not ctx.demo and (marker is None or marker.get("plan_hash") != stable_hash(ids)):
-        raise click.ClickException(f"run `aim plan --stage {stage}{' --pilot ' + str(pilot) if pilot else ''} "
-                                   "--dry-run` first (BUILD_BRIEF §0.4: never spend budget without a dry run)")
+        raise click.ClickException(f"run `aim plan --stage {stage}{' --pilot ' + str(pilot) if pilot else ''}"
+                                   f"{_roster_flag(roster)} --dry-run` first "
+                                   "(BUILD_BRIEF §0.4: never spend budget without a dry run)")
+    if models:
+        # A subset of an approved dry run: never more calls (or cost) than were estimated.
+        planned_models = set()
+        kept = []
+        for i in range(len(specs)):
+            planned_models.add(specs[i].model_requested)
+            if specs[i].model_requested in models:
+                kept.append(specs[i])
+        unknown = set(models) - planned_models
+        if unknown:
+            raise click.ClickException(f"not in this plan: {', '.join(sorted(unknown))}")
+        specs = kept
     if batch:
         if stage == "C":
             raise click.ClickException("Stage C uses web search and is never batched")
         _check_batch(specs)
     _ensure_verified(ctx, "providers", skip_verify)
     if not yes and not ctx.demo:
-        click.confirm(f"Send {len(specs):,} calls for stage {stage} (estimated ${marker['estimated_usd']:,.2f})?",
-                      abort=True)
+        click.confirm(f"Send {len(specs):,} calls for stage {stage}{_roster_flag(roster)} "
+                      f"(dry run estimated ${marker['estimated_usd']:,.2f} for the full plan)?", abort=True)
     run_id = f"{stage}-{dt.datetime.now(dt.UTC):%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:6]}"
     window = dict(ctx.config.experiment.get("collection_window") or {})
     state_path = ctx.ws.processed / "collection_window.json"
@@ -186,7 +226,7 @@ def collect(obj: dict, stage: str, pilot: int | None, batch: bool, resume: bool,
         created = asyncio.run(batch_mod.submit(ctx.ws, ctx.config, ctx.store, transport, specs, run_id))
         click.echo(f"submitted {len(created)} batch(es); run `aim batch-poll --stage {stage}` to collect results")
         return
-    cap = ctx.config.experiment.get("collection", {}).get("budget_cap_usd", {}).get(stage)
+    cap = _budget_cap(ctx, stage, roster)
     runner = Runner(ctx.ws, ctx.config, ctx.store, ctx.transport_factory(), run_id,
                     None if ctx.demo else cap, require_keys=not ctx.demo, unthrottled=ctx.demo)
     summary = asyncio.run(runner.run(specs, resume))

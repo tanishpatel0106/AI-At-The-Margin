@@ -35,7 +35,7 @@ from ..store.db import Store
 from ..utils import get_logger, utc_now_iso, write_json
 from .cost import call_cost, estimate_spec, measured_usage
 from .planner import CallSpec
-from .ratelimit import RateLimiter, backoff_delay
+from .ratelimit import RateLimiter, backoff_delay, is_quota_exhausted
 
 log = get_logger(__name__)
 
@@ -46,6 +46,7 @@ class RunSummary:
     skipped_done: int = 0
     skipped_error: int = 0
     skipped_budget: int = 0
+    skipped_quota: int = 0
     completed: int = 0
     failed: int = 0
     spent_usd: float = 0.0
@@ -54,7 +55,8 @@ class RunSummary:
     def as_dict(self) -> dict[str, Any]:
         return {
             "planned": self.planned, "skipped_done": self.skipped_done, "skipped_error": self.skipped_error,
-            "skipped_budget": self.skipped_budget, "completed": self.completed, "failed": self.failed,
+            "skipped_budget": self.skipped_budget, "skipped_quota": self.skipped_quota,
+            "completed": self.completed, "failed": self.failed,
             "spent_usd": round(self.spent_usd, 4), "messages": self.messages,
         }
 
@@ -147,11 +149,14 @@ class Runner:
         self.max_delay = float(settings.get("max_delay_s", 120.0))
         self.concurrency = settings.get("concurrency", {})
         self.rpm = settings.get("requests_per_minute", {})
+        self.unthrottled = unthrottled
         if unthrottled:  # simulated transport only: no provider limits to respect
             self.concurrency = {"openai": 64, "anthropic": 64}
             self.rpm = {"openai": 1_000_000, "anthropic": 1_000_000}
             self.base_delay = 0.01
             self.max_delay = 0.05
+        # Rate groups whose daily/account quota ran out during this run: their calls are not sent.
+        self.exhausted: dict[str, str] = {}
         self.spent = 0.0
         self.reserved = 0.0
         self.budget_hit = False
@@ -196,19 +201,24 @@ class Runner:
         transport = self.transport_factory()
         adapters: dict[str, ProviderAdapter] = {}
         limiters: dict[str, RateLimiter] = {}
-        providers_needed: list[str] = []
         for i in range(len(todo)):
-            if todo[i].provider not in providers_needed:
-                providers_needed.append(todo[i].provider)
-        for i in range(len(providers_needed)):
-            name = providers_needed[i]
-            key = api_key_for(name, self.config)
-            if key is None and self.require_keys:
-                raise RuntimeError(f"no API key for {name}: set {self.config.provider(name).get('env_key')}")
-            adapters[name] = make_adapter(name, self.config, transport, key)
-            limiters[name] = RateLimiter(int(self.concurrency.get(name, 4)), int(self.rpm.get(name, 60)))
+            name = todo[i].provider
+            if name not in adapters:
+                key = api_key_for(name, self.config)
+                if key is None and self.require_keys:
+                    raise RuntimeError(f"no API key for {name}: set {self.config.provider(name).get('env_key')}")
+                adapters[name] = make_adapter(name, self.config, transport, key)
+            group = self.rate_group(todo[i])
+            if group not in limiters:
+                default_rpm = 1_000_000 if self.unthrottled else 60
+                limiters[group] = RateLimiter(int(self.concurrency.get(group, self.concurrency.get(name, 4))),
+                                              int(self.rpm.get(group, self.rpm.get(name, default_rpm))))
 
         async def one(spec: CallSpec) -> None:
+            group = self.rate_group(spec)
+            if group in self.exhausted:
+                summary.skipped_quota += 1
+                return
             estimate = estimate_spec(self.config, spec, measured)["est_cost_usd"]
             if self.budget_cap is not None and self.spent + self.reserved + estimate > self.budget_cap:
                 summary.skipped_budget += 1
@@ -220,10 +230,16 @@ class Runner:
                 return
             self.reserved += estimate
             try:
-                async with limiters[spec.provider]:
+                async with limiters[group]:
+                    if group in self.exhausted:
+                        summary.skipped_quota += 1
+                        return
                     outcome = await self._execute(adapters[spec.provider], spec)
             finally:
                 self.reserved -= estimate
+            if outcome is None:
+                summary.skipped_quota += 1
+                return
             self.spent += outcome
             summary.spent_usd += outcome
 
@@ -236,6 +252,9 @@ class Runner:
                 summary.failed += 1
                 summary.messages.append(f"unexpected error: {results[i]!r}")
         await transport.aclose()
+        for group, reason in self.exhausted.items():
+            summary.messages.append(f"quota exhausted for {group}; its remaining calls were not sent "
+                                    f"(re-run `aim collect` later to continue): {reason[:200]}")
         counts = self.store.query(
             "SELECT status, COUNT(*) AS n FROM calls WHERE run_id = ? GROUP BY status", [self.run_id])
         names = counts["status"].tolist()
@@ -247,7 +266,12 @@ class Runner:
                 summary.failed += int(values[i])
         return summary
 
-    async def _execute(self, adapter: ProviderAdapter, spec: CallSpec) -> float:
+    def rate_group(self, spec: CallSpec) -> str:
+        """Limiter key: a model's ``rate_group`` (e.g. a host's free tier) or its provider."""
+        return str(self.config.model(spec.model_requested).get("rate_group") or spec.provider)
+
+    async def _execute(self, adapter: ProviderAdapter, spec: CallSpec) -> float | None:
+        """Send one call and persist it; None means a used-up quota stopped it before any answer."""
         request = adapter.build_request(spec.prompt_text, spec.model_requested, spec.search_enabled,
                                         {"search_variant": spec.search_variant})
         submitted = utc_now_iso()
@@ -268,6 +292,11 @@ class Runner:
             except TransportError as exc:
                 http_status = exc.status
                 error = str(exc)[:1000]
+                if is_quota_exhausted(exc.status, f"{exc} {exc.body}"):
+                    # Not an observation about the model: leave the call unsent so a later run picks it up.
+                    self.exhausted.setdefault(self.rate_group(spec), error)
+                    log.warning("%s quota exhausted (%s); stopping this group", spec.model_requested, exc.status)
+                    return None
                 if not exc.retryable or attempt >= self.max_attempts:
                     break
                 delay = backoff_delay(attempt, self.base_delay, self.max_delay, exc.retry_after)

@@ -231,3 +231,54 @@ Measured token usage already includes tool context, so it receives no additional
 context-token allowance. Billed counts can differ from attempts and visible
 query rows. When usage is unavailable, the stored cost reflects the known
 components only. The dry-run figure is an estimate, not a billing cap.
+
+## Budget roster (free and low-cost models)
+
+The `budget` roster runs a broad set of free and inexpensive models while the paper's
+flagship roster stays configured but unplanned. Pass `--roster budget` to `aim plan` and
+`aim collect`; without it, every command uses the paper roster unchanged.
+
+| Host | Key variable | Tier | Models |
+|---|---|---|---|
+| OpenAI | `AIM_OPENAI_API_KEY` | paid | `gpt-6-luna` (A, B and C with web search) |
+| Anthropic | `AIM_ANTHROPIC_API_KEY` or `AIM_ANTHROPIC_KEY` | paid | `claude-haiku-5-5` (A, B and C with web search) |
+| DeepSeek | `AIM_DEEPSEEK_API_KEY` | paid | `deepseek-flash` |
+| Groq | `AIM_GROQ_API_KEY` | free | gpt-oss 120B/20B, Qwen 3.8 27B |
+| NVIDIA (build.nvidia.com) | `AIM_NVIDIA_API_KEY` | free | Nemotron (5), Mistral Large 4, MiniMax M3.1 Flash, Step-5, Muse Glimmer, Gemma 4 31B, Laguna XS, gpt-oss-20b |
+| OpenRouter | `AIM_OPENROUTER_API_KEY` | free | ERNIE 5.5 Flash, North Mini Code, dots-3-note, Ling 3.2 Flash, LFM-3 1.7B, Particle-1, Flint 1.0 |
+| OpenRouter | same key | paid | Kimi K2.6, DeepSeek V4 Pro, Grok 4.3, GLM-5.3 (+ Flash), Llama 4 Maverick, Qwen 3.7 Plus, Seed 2.0 Mini, Phi-4, Gemma 4 (2) |
+| Google Gemini | `AIM_GEMINI_KEY` or `AIM_GEMINI_API_KEY` | free | added after `aim verify` lists the account's models; Stage C uses Grounding with Google Search |
+
+```bash
+aim plan --stage A --roster budget --dry-run --pilot 1
+aim collect --stage A --roster budget --pilot 1
+```
+
+- `--model <id>` (repeatable) on `aim collect` sends only those models from an approved dry run.
+- **Model ids.** `id` is the project's label and stays unique; `api_model` is what the host is
+  sent, so one model can run on two hosts (gpt-oss-20b on Groq and NVIDIA, Gemma 4 31B on NVIDIA
+  and OpenRouter) as a check on whether the host changes the answers.
+- **Rate limits.** Limits are per provider or per `rate_group` (OpenRouter `:free` models share
+  `openrouter_free`). When a host reports a used-up daily or account quota, that group's remaining
+  calls are left unsent and the run reports it; re-run the same `aim collect` command later and only
+  the missing calls are sent. OpenRouter's free models allow 1,000 requests a day once $10 of credit
+  has been bought; Groq and NVIDIA have per-model daily limits. NVIDIA's free tier queues requests,
+  so single calls can take minutes.
+- **Spending cap.** `collection.budget_cap_usd_by_roster.budget` in `config/experiment.yaml`
+  stops a stage at A $8, B $5, C $10. Free models are priced at $0.
+- **Reproducibility.** Free endpoints can change the model behind a name or serve a quantised build.
+  `model_returned` and the raw response (including OpenRouter's upstream provider) are kept for
+  every call. Free-tier prompts may be used by the host for training; these prompts contain nothing
+  private.
+- **Analysis.** Budget models are not OpenAI/Anthropic baseline models, so analyse them with
+  `aim analyze --cohort expanded`.
+
+### Cloud sessions with network secrets
+
+In a Claude Code cloud environment, keys can be stored as network secrets that the proxy adds to
+requests for each host, so no key is in the environment. The code still expects the variable to
+be set, so give it a placeholder for the command, for example:
+
+```bash
+export AIM_OPENAI_API_KEY=proxy-injected AIM_DEEPSEEK_API_KEY=proxy-injected AIM_GROQ_API_KEY=proxy-injected AIM_OPENROUTER_API_KEY=proxy-injected AIM_NVIDIA_API_KEY=proxy-injected
+```
