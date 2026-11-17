@@ -37,6 +37,8 @@ class FakeTransport(Transport):
             self.gets.append(provider)
             data = [{"id": api_model_id(model)} for model in self.config.model_list(include_optional=True)
                     if model["provider"] == provider]
+            if provider == "gemini":  # native API lists {"models": [{"name": "models/<id>"}]}
+                return TransportResponse(200, {}, {"models": [{"name": f"models/{row['id']}"} for row in data]}, "")
             return TransportResponse(200, {}, {"data": data}, "")
         self.posts.append(provider)
         assert url.endswith("/chat/completions")

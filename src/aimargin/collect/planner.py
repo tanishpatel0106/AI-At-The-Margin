@@ -105,7 +105,7 @@ def plan_stage(config: Config, stage: str, pilot: int | None = None,
             provider = model["provider"]
             if arm["providers"] is not None and provider not in arm["providers"]:
                 continue
-            if search and provider not in ("openai", "anthropic") and not model.get("native_search"):
+            if search and provider not in ("openai", "anthropic", "gemini") and not model.get("native_search"):
                 require_native_search(provider, model["id"])
             tool_version = _search_tool_version(config, provider, arm["variant"]) if search else None
             for p in range(len(arm_prompts)):

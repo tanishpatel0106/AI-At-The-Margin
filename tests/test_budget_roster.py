@@ -40,6 +40,8 @@ def test_paper_roster_is_unchanged_and_budget_is_separate(config):
     budget_c = {spec.model_requested for spec in plan_stage(config, "C", 1, roster="budget")}
     assert "gpt-6-luna" not in paper_c
     assert {"gpt-6-luna", "claude-haiku-5-5"} <= budget_c
+    # Gemini's free models run in A and B; grounding is not on the free tier, so not in C yet.
+    assert {"gemini-3.8-flash", "gemma-4-31b-gemini"} <= budget and "gemini-3.8-flash" not in budget_c
     with pytest.raises(ValueError, match="unknown roster"):
         plan_stage(config, "A", 1, roster="nope")
 
@@ -78,6 +80,15 @@ def test_quota_detection():
     assert is_quota_exhausted(429, "quotaId: GenerateRequestsPerDayPerProjectPerModel-FreeTier")
     assert not is_quota_exhausted(429, "Rate limit reached on tokens per minute (TPM)")
     assert not is_quota_exhausted(503, "per day")
+
+
+def test_gemini_search_is_allowed_by_the_planner(config):
+    # Grounding with Google Search is Gemini's own tool, so the planner must not demand native_search.
+    config = deepcopy(config)
+    config.models["models"] = [{**m, "stages": ["A", "B", "C"]} if m["id"] == "gemini-3.8-flash" else m
+                               for m in config.models["models"]]
+    specs = [s for s in plan_stage(config, "C", 1, roster="budget") if s.model_requested == "gemini-3.8-flash"]
+    assert specs and all(s.search_enabled and s.provider == "gemini" for s in specs)
 
 
 def test_gemini_grounded_answer(config, monkeypatch):

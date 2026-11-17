@@ -795,6 +795,136 @@ models:
     price_verified: true
     reasoning_effort_default: null
     request_extra: {}   # cross-host check vs NVIDIA's gemma-4-31b
+  # ---- gemini (free tier)
+  # Stage C is not planned for these yet: on this account's free tier every generateContent call
+  # with the google_search tool returns 429 RESOURCE_EXHAUSTED (no quota named), while the same
+  # models answer plain requests. Enable billing on the Google project, re-run one grounded smoke
+  # request, then add C to `stages` (the adapter already records queries and sources).
+  # Listed with /v1beta/models and probed 17 Nov 2026. Left out: aliases that serve another
+  # model (gemini-flash-latest, gemini-3.7-flash -> 3.8-flash; gemini-3.5-flash -> 3.6-flash;
+  # gemini-flash-lite-latest -> 3.5-flash-lite; gemini-3.1-flash-lite-preview -> 3.1-flash-lite),
+  # models with a free-tier limit of 0 (gemini-pro-latest/3.1-pro, gemini-4-argon, gemini-4-carbon,
+  # gemini-omni-*), 2.5 models closed to new users, and image/TTS/music/agent models.
+  - id: gemini-4-hydrogen
+    api_model: gemini-4-hydrogen
+    provider: gemini
+    lab: google
+    role: budget
+    generation: current
+    size_class: large
+    stages: [A, B]   # add C once grounding is enabled (see comment above)
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: gemini-3.8-flash
+    api_model: gemini-3.8-flash
+    provider: gemini
+    lab: google
+    role: budget
+    generation: current
+    size_class: medium
+    stages: [A, B]   # add C once grounding is enabled (see comment above)
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: gemini-3.6-flash
+    api_model: gemini-3.6-flash
+    provider: gemini
+    lab: google
+    role: budget
+    generation: current
+    size_class: medium
+    stages: [A, B]   # add C once grounding is enabled (see comment above)
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: gemini-3-flash-preview
+    api_model: gemini-3-flash-preview
+    provider: gemini
+    lab: google
+    role: budget
+    generation: current
+    size_class: medium
+    stages: [A, B]   # add C once grounding is enabled (see comment above)
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: gemini-3.5-flash-lite
+    api_model: gemini-3.5-flash-lite
+    provider: gemini
+    lab: google
+    role: budget
+    generation: current
+    size_class: small
+    stages: [A, B]   # add C once grounding is enabled (see comment above)
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: gemini-3.1-flash-lite
+    api_model: gemini-3.1-flash-lite
+    provider: gemini
+    lab: google
+    role: budget
+    generation: current
+    size_class: small
+    stages: [A, B]   # add C once grounding is enabled (see comment above)
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: gemma-4-26b-a4b-gemini
+    api_model: gemma-4-26b-a4b-it
+    provider: gemini
+    lab: google
+    role: budget
+    generation: current
+    size_class: medium
+    stages: [A, B]   # add C once grounding is enabled (see comment above)
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: gemma-4-31b-gemini
+    api_model: gemma-4-31b-it
+    provider: gemini
+    lab: google
+    role: budget
+    generation: current
+    size_class: medium
+    stages: [A, B]   # add C once grounding is enabled (see comment above)
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
 
 # Never planned (BUILD_BRIEF §1.2):
 excluded:

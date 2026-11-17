@@ -247,7 +247,7 @@ flagship roster stays configured but unplanned. Pass `--roster budget` to `aim p
 | NVIDIA (build.nvidia.com) | `AIM_NVIDIA_API_KEY` | free | Nemotron (5), Mistral Large 4, MiniMax M3.1 Flash, Step-5, Muse Glimmer, Gemma 4 31B, Laguna XS, gpt-oss-20b |
 | OpenRouter | `AIM_OPENROUTER_API_KEY` | free | ERNIE 5.5 Flash, North Mini Code, dots-3-note, Ling 3.2 Flash, LFM-3 1.7B, Particle-1, Flint 1.0 |
 | OpenRouter | same key | paid | Kimi K2.6, DeepSeek V4 Pro, Grok 4.3, GLM-5.3 (+ Flash), Llama 4 Maverick, Qwen 3.7 Plus, Seed 2.0 Mini, Phi-4, Gemma 4 (2) |
-| Google Gemini | `AIM_GEMINI_KEY` or `AIM_GEMINI_API_KEY` | free | added after `aim verify` lists the account's models; Stage C uses Grounding with Google Search |
+| Google Gemini | `AIM_GEMINI_KEY` or `AIM_GEMINI_API_KEY` | free | Gemini 4 Hydrogen, 3.8 Flash, 3.6 Flash, 3 Flash Preview, 3.5 Flash-Lite, 3.1 Flash-Lite, Gemma 4 26B and 31B (A and B; Stage C waits for grounding, below) |
 
 ```bash
 aim plan --stage A --roster budget --dry-run --pilot 1
@@ -264,6 +264,13 @@ aim collect --stage A --roster budget --pilot 1
   the missing calls are sent. OpenRouter's free models allow 1,000 requests a day once $10 of credit
   has been bought; Groq and NVIDIA have per-model daily limits. NVIDIA's free tier queues requests,
   so single calls can take minutes.
+- **Gemini.** Only models the account's free tier serves are listed; aliases that serve another
+  model (`gemini-flash-latest`, `gemini-3.7-flash`, `gemini-3.5-flash`, ...) are left out so each
+  answer has one model behind it. Grounding with Google Search returns `429 RESOURCE_EXHAUSTED`
+  on the free tier, so Gemini is not in Stage C yet: enable billing on the Google project, send one
+  grounded smoke request, then add `C` to those models' `stages` in `config/models.yaml`. Free-tier
+  Gemini models often answer `503 high demand`; those calls are retried and, if still failing,
+  left for the next run.
 - **Spending cap.** `collection.budget_cap_usd_by_roster.budget` in `config/experiment.yaml`
   stops a stage at A $8, B $5, C $10. Free models are priced at $0.
 - **Reproducibility.** Free endpoints can change the model behind a name or serve a quantised build.

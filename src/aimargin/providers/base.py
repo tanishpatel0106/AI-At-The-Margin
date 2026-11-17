@@ -91,7 +91,7 @@ class HttpTransport(Transport):
         text = response.text
         if response.status_code >= 400:
             for name, value in headers.items():
-                if name.lower() in ("authorization", "x-api-key"):
+                if name.lower() in ("authorization", "x-api-key", "x-goog-api-key"):
                     secret = value.removeprefix("Bearer ").strip()
                     if secret:
                         text = text.replace(secret, "[redacted]")
