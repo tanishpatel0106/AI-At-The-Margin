@@ -32,6 +32,7 @@ from ..providers.base import (
 from ..providers.native_search import SEARCH_MODELS
 from ..settings import Config, Workspace
 from ..store.db import Store
+from ..progress import Progress
 from ..utils import get_logger, utc_now_iso, write_json
 from .cost import call_cost, estimate_spec, measured_usage
 from .planner import CallSpec
@@ -160,6 +161,9 @@ class Runner:
         self.spent = 0.0
         self.reserved = 0.0
         self.budget_hit = False
+        self.estimated_usd: float | None = None  # the dry run's estimate, shown next to live spend
+        self.status_counts: dict[str, int] = {}
+        self.live_path = ws.processed / "collect_live.json"
 
     def _existing(self) -> dict[str, str]:
         frame = self.store.query("SELECT call_id, status FROM calls")
@@ -186,6 +190,30 @@ class Runner:
             summary.messages.append(f"{summary.skipped_error} previously failed calls left alone (use --resume to retry)")
         if len(todo) == 0:
             return summary
+        with Progress(len(specs), f"collect {todo[0].stage}", "calls") as bar:
+            bar.advance(summary.skipped_done + summary.skipped_error, instant=True)
+            return await self._run_todo(todo, summary, bar)
+
+    def _live(self, summary: RunSummary, bar: Progress, run_started: str, final: bool = False) -> None:
+        """Show spend so far on the bar and in ``collect_live.json`` (watch it while a run goes)."""
+        ok = self.status_counts.get("completed", 0)
+        err = self.status_counts.get("error", 0)
+        bar.update(ok=ok, err=err, quota=summary.skipped_quota, budget=summary.skipped_budget,
+                   spent=f"${summary.spent_usd:.4f}", stage=f"${self.spent:.4f}"
+                   + (f"/est ${self.estimated_usd:.2f}" if self.estimated_usd is not None else "")
+                   + (f"/cap ${self.budget_cap:.2f}" if self.budget_cap is not None else ""))
+        write_json(self.live_path, {
+            "run_id": self.run_id, "started_utc": run_started, "updated_utc": utc_now_iso(),
+            "finished": final, "planned": bar.total, "done": bar.done, "completed": ok, "errors": err,
+            "skipped_quota": summary.skipped_quota, "skipped_budget": summary.skipped_budget,
+            "run_spent_usd": round(summary.spent_usd, 6), "stage_spent_usd": round(self.spent, 6),
+            "dry_run_estimate_usd": self.estimated_usd, "budget_cap_usd": self.budget_cap,
+            "eta_s": None if bar.eta_s() is None else round(bar.eta_s() or 0.0, 1),
+            "exhausted": sorted(self.exhausted),
+        })
+
+    async def _run_todo(self, todo: list[CallSpec], summary: RunSummary, bar: Progress) -> RunSummary:
+        run_started = utc_now_iso()
 
         stage_spent = self.store.query(
             "SELECT stage, COALESCE(SUM(est_cost_usd), 0) AS spent FROM calls GROUP BY stage")
@@ -215,6 +243,13 @@ class Runner:
                                               int(self.rpm.get(group, self.rpm.get(name, default_rpm))))
 
         async def one(spec: CallSpec) -> None:
+            try:
+                await attempt(spec)
+            finally:
+                bar.advance()
+                self._live(summary, bar, run_started)
+
+        async def attempt(spec: CallSpec) -> None:
             group = self.rate_group(spec)
             quota = self.quota_key(spec)
             if quota in self.exhausted:
@@ -255,6 +290,7 @@ class Runner:
                 summary.failed += 1
                 summary.messages.append(f"unexpected error: {results[i]!r}")
         await transport.aclose()
+        self._live(summary, bar, run_started, final=True)
         for group, reason in self.exhausted.items():
             summary.messages.append(f"quota exhausted for {group}; its remaining calls were not sent "
                                     f"(re-run `aim collect` later to continue): {reason[:200]}")
@@ -342,6 +378,7 @@ class Runner:
             "submitted": submitted, "completed": completed, "latency_s": latency, "http_status": http_status,
             "error": error, "attempts": attempt, "status": status, "via_batch": False,
         }
+        self.status_counts[status] = self.status_counts.get(status, 0) + 1
         return persist_call(self.store, self.config, spec, self.run_id, path, normalised, meta)
 
 

@@ -281,6 +281,22 @@ aim collect --stage A --roster budget --pilot 1
 - **Analysis.** Budget models are not OpenAI/Anthropic baseline models, so analyse them with
   `aim analyze --cohort expanded`.
 
+### Progress and live spend
+
+Every long step shows a progress bar with elapsed time and ETA: `collect` (per call), `verify`
+(per host), `parse`, `resolve`, `factors build`, `analyze`, `wrds pull`, and the step-by-step
+`refresh` and `demo`. On a terminal the bar updates in place below the log lines; when output goes
+to a file, a progress line is written every 30 s (`AIM_PROGRESS_EVERY`), and `AIM_PROGRESS=0`
+turns the bars off. The ETA counts only calls actually sent, not ones already collected.
+
+During `aim collect` the bar also shows spend as it happens: `spent` for this run, and `stage`
+as the stage total so far next to the dry-run estimate and the cap. The same numbers go to
+`data/processed/collect_live.json` after every call, so another terminal can watch them:
+
+```bash
+watch -n 2 cat data/processed/collect_live.json
+```
+
 ### Cloud sessions with network secrets
 
 In a Claude Code cloud environment, keys can be stored as network secrets that the proxy adds to

@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from ..collect.planner import plan
+from ..progress import Steps
 from ..settings import Config, Workspace
 from ..store.db import Store
 from ..utils import get_logger, read_json, utc_now_iso, write_json
@@ -140,7 +141,11 @@ def run_all(ws: Workspace, config: Config, store: Store, asof: str | None, unive
     rng = np.random.default_rng(int(settings.get("seed", 1)))
     from .query_classify import classify_all
 
+    steps = Steps(["classify queries", "load", "overlap", "consensus", "exposures", "mandates", "search",
+                   "extensions"], f"analyze {cohort}").__enter__()
+    steps.start("classify queries")
     classify_all(store, master)
+    steps.start("load")
     data = load(store, config, asof, universe, cohort=cohort)
     model_ids = set()
     for model in data.models:
@@ -153,12 +158,15 @@ def run_all(ws: Workspace, config: Config, store: Store, asof: str | None, unive
                               "workspace": ws.name, "bootstrap_draws": draws,
                               "cohort": cohort, "model_ids": sorted(model_ids)}
     log.info("overlap ...")
+    steps.start("overlap")
     result["overlap"] = overlap_analysis(data, draws, rng)
     log.info("consensus ...")
+    steps.start("consensus")
     result["consensus"] = consensus_analysis(data, float(settings.get("consensus_threshold", 0.5)))
     stage_a = data.pexp[(data.pexp["stage"] == "A") & (data.pexp["language"] == "en")]
     flags = data.flagships()
     log.info("exposures ...")
+    steps.start("exposures")
     framing_all = by_framing(data, stage_a, draws, rng)
     framing_flag = by_framing(data, stage_a, draws, rng, flags)
     result["exposures"] = {
@@ -173,8 +181,10 @@ def run_all(ws: Workspace, config: Config, store: Store, asof: str | None, unive
         "equal_weight_stage_a": pooled_means(data.pexp_equal[data.pexp_equal["stage"] == "A"]),
     }
     log.info("mandates ...")
+    steps.start("mandates")
     result["mandates"] = mandate_analysis(data, draws, rng)
     log.info("search ...")
+    steps.start("search")
     result["search"] = search_analysis(data, draws, rng)
     result["queries"] = query_analysis(store, ws.manual / "query_labels_gold.csv", data.calls["call_id"])
     result["refusals"] = refusal_analysis(data)
@@ -185,6 +195,7 @@ def run_all(ws: Workspace, config: Config, store: Store, asof: str | None, unive
     result["language"] = language_analysis(data)
     result["attention"] = attention_analysis(data)
     log.info("extensions ...")
+    steps.start("extensions")
     result["crowding"] = crowding_analysis(data)
     result["factor_space"] = factor_space_analysis(data, rng)
     result["weighting"] = weighting_analysis(data)
@@ -198,6 +209,7 @@ def run_all(ws: Workspace, config: Config, store: Store, asof: str | None, unive
     output = ws.outputs if cohort == "baseline" else ws.outputs / "expanded"
     write_json(output / "analysis.json", result)
     _write_tables(output / "tables", result)
+    steps.__exit__(None, None, None)
     return result
 
 

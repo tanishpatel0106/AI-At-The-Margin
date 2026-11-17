@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from ..progress import Steps
 from ..settings import Config, Workspace
 from ..store.db import Store
 from ..utils import get_logger, utc_now_iso
@@ -45,10 +46,15 @@ def build_factor_exposures(ws: Workspace, config: Config, store: Store, source: 
     lo, hi = fcfg.get("winsor_pct", [0.01, 0.99])
     summary: dict[str, Any] = {"requested_asof": asof.isoformat(), "universe": universe_name}
 
+    steps = Steps(["price snapshot", "fx rates", "companies & universe", "price history", "price descriptors",
+                   "fundamentals", "forward EPS", "news", "standardise factors", "PIT vs restated check", "save"],
+                  f"factors {universe_name}").__enter__()
+    steps.start("price snapshot")
     T, snapshot = _first_snapshot(source, asof)
     summary["asof"] = T.isoformat()
     hist_days = int(fcfg.get("history", {}).get("universe_trading_days", 950))
     start = T - dt.timedelta(days=int(hist_days * 1.48) + 40)
+    steps.start("fx rates")
     fx_rates = source.fx_rates(start, T)
     fx_t = fx_mod.align_to_dates(fx_rates, pd.DatetimeIndex([pd.Timestamp(T)]))
     fx_at_t: dict[str, float] = {}
@@ -58,6 +64,7 @@ def build_factor_exposures(ws: Workspace, config: Config, store: Store, source: 
         if pd.notna(row[currencies[i]]):
             fx_at_t[str(currencies[i])] = float(row[currencies[i]])
 
+    steps.start("companies & universe")
     companies = source.companies()
     issues = issue_caps(snapshot, fx_at_t)
     missing_fx = issues[issues["usd_per_unit"].isna()]
@@ -87,6 +94,7 @@ def build_factor_exposures(ws: Workspace, config: Config, store: Store, source: 
     summary["held_issuers"] = len(held)
     summary["held_without_price"] = len(missing_held)
 
+    steps.start("price history")
     prices = source.price_history(all_gvkeys, start, T)
     prices = prices[prices["date"] <= pd.Timestamp(T)]
     dates = pd.DatetimeIndex(sorted(prices["date"].dropna().unique()))
@@ -103,6 +111,7 @@ def build_factor_exposures(ws: Workspace, config: Config, store: Store, source: 
     R = to_wide(returns, primary, "ret_usd")
     returns["cap_usd"] = returns["usd_price"] * returns["shares"]
     caps_daily = to_wide(returns, primary, "cap_usd")
+    steps.start("price descriptors")
     rf_frame = prepare_rf(source.rf_rates(start, T), R.index)
     summary["rf_filled_days"] = int(rf_frame["rf_filled"].sum())
     universe_issuers = known[known["gvkey"].isin(universe_gvkeys)]["issuer_id"].tolist()
@@ -110,6 +119,7 @@ def build_factor_exposures(ws: Workspace, config: Config, store: Store, source: 
     price_desc = price_descriptors(R, rf_frame["rf"], mkt, pd.Timestamp(T), fcfg)
 
     years = int(fcfg.get("history", {}).get("fundamentals_years", 7))
+    steps.start("fundamentals")
     annual = source.fundamentals_annual(all_gvkeys, T, years, pit=True)
     book = source.book_equity(all_gvkeys, T, pit=True)
     caps_usd = known.set_index("issuer_id")["mcap_usd"]
@@ -121,6 +131,7 @@ def build_factor_exposures(ws: Workspace, config: Config, store: Store, source: 
     frame["ln_mcap"] = np.log(frame["mcap_usd"].where(frame["mcap_usd"] > 0))
     frame = frame.join(price_desc, how="left").join(fund, how="left")
 
+    steps.start("forward EPS")
     fwd = source.forward_eps(all_gvkeys, T)
     frame["fwd_ep_raw"] = np.nan
     frame["analyst_count"] = np.nan
@@ -139,6 +150,7 @@ def build_factor_exposures(ws: Workspace, config: Config, store: Store, source: 
                 frame.loc[issuer, "fwd_ep_raw"] = float(records[i]["fwd_eps"]) * rate / float(px)
             if records[i].get("numest") is not None:
                 frame.loc[issuer, "analyst_count"] = float(records[i]["numest"])
+    steps.start("news")
     news = source.news_counts(all_gvkeys, T)
     frame["news_count_30d"] = np.nan
     if news is not None and len(news) > 0:
@@ -148,6 +160,7 @@ def build_factor_exposures(ws: Workspace, config: Config, store: Store, source: 
             if issuer in frame.index:
                 frame.loc[issuer, "news_count_30d"] = float(records[i]["news_count_30d"])
 
+    steps.start("standardise factors")
     universe_mask = frame["gvkey"].isin(universe_gvkeys)
     cap = frame["mcap_usd"]
     z = pd.DataFrame(index=frame.index)
@@ -256,6 +269,7 @@ def build_factor_exposures(ws: Workspace, config: Config, store: Store, source: 
     store.delete_where("momentum_history", "asof_date = ?", [asof_text])
     store.upsert("momentum_history", hist_rows)
 
+    steps.start("PIT vs restated check")
     # Point-in-time vs restated fundamentals (look-ahead bias, BUILD_BRIEF §7.3).
     try:
         annual_r = source.fundamentals_annual(all_gvkeys, T, years, pit=False)
@@ -305,6 +319,7 @@ def build_factor_exposures(ws: Workspace, config: Config, store: Store, source: 
     except Exception as exc:
         summary["finratio_rank_corr"] = f"skipped: {exc}"
 
+    steps.start("save")
     log_rows = []
     for i in range(len(source.log_rows)):
         entry = dict(source.log_rows[i])
@@ -314,6 +329,7 @@ def build_factor_exposures(ws: Workspace, config: Config, store: Store, source: 
         log_rows.append(entry)
     store.upsert("source_log", log_rows)
     summary["source_log_rows"] = len(log_rows)
+    steps.__exit__(None, None, None)
     return json.loads(json.dumps(summary, default=str))
 
 

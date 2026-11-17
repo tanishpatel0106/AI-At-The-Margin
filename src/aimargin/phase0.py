@@ -18,6 +18,7 @@ import datetime as dt
 from collections.abc import Callable
 from typing import Any
 
+from .progress import track
 from .prompts import experiment_version, prompt_version
 from .providers import api_key_for, make_adapter
 from .providers.base import Transport, TransportError
@@ -44,7 +45,7 @@ async def verify_providers(config: Config, transport_factory: Callable[[], Trans
         providers: dict[str, list[str]] = {}
         for model in models:
             providers.setdefault(model["provider"], []).append(model["id"])
-        for provider, model_ids in providers.items():
+        for provider, model_ids in track(list(providers.items()), "verify providers", unit="hosts"):
             entry: dict[str, Any] = {"key_present": False, "models_ok": [], "models_missing": [],
                                      "list_error": None, "search_test": None}
             key = api_key_for(provider, config)

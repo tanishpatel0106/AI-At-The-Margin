@@ -229,6 +229,9 @@ def collect(obj: dict, stage: str, pilot: int | None, batch: bool, resume: bool,
     cap = _budget_cap(ctx, stage, roster)
     runner = Runner(ctx.ws, ctx.config, ctx.store, ctx.transport_factory(), run_id,
                     None if ctx.demo else cap, require_keys=not ctx.demo, unthrottled=ctx.demo)
+    if marker is not None:
+        runner.estimated_usd = float(marker.get("estimated_usd") or 0.0)
+    click.echo(f"live spend and progress: {runner.live_path}", err=True)
     summary = asyncio.run(runner.run(specs, resume))
     click.echo(json.dumps(summary.as_dict(), indent=2))
     with pd.option_context("display.width", 160, "display.max_rows", 200):
@@ -296,13 +299,18 @@ def wrds_pull(obj: dict, asof: str | None, universe: str) -> None:
     """Pull and cache the security master and the as-of price snapshot."""
     from .pipeline import save_master
 
+    from .progress import Steps
+
     ctx = _ctx(obj)
     _ensure_verified(ctx, "wrds", False)
     date = _asof(ctx, asof)
     source = ctx.source()
-    master = source.security_master(date)
-    save_master(ctx.ws, master, date)
-    snapshot = source.price_snapshot(date)
+    with Steps(["security master", "price snapshot"], "wrds pull") as steps:
+        steps.start("security master")
+        master = source.security_master(date)
+        save_master(ctx.ws, master, date)
+        steps.start("price snapshot")
+        snapshot = source.price_snapshot(date)
     click.echo(f"security master: {len(master):,} trading items; price snapshot {date}: {len(snapshot):,} rows")
 
 
@@ -480,18 +488,29 @@ def refresh(obj: dict, asof: str | None, universe: str, draws: int | None) -> No
     from .pipeline import compute_exposures, latest_factor_run, load_master, parse_calls, resolve_holdings
     from .report import write_results
 
+    from .progress import Steps
+
     ctx = _ctx(obj)
-    parse_calls(ctx.store)
-    master = load_master(ctx.ws)
-    if master is not None:
-        resolve_holdings(ctx.ws, ctx.store, master)
-    date = asof or latest_factor_run(ctx.ws, universe)[0]
-    if date is not None:
-        compute_exposures(ctx.store, date, universe)
-    result = run_all(ctx.ws, ctx.config, ctx.store, date, universe, draws, _cutoffs(ctx), master)
-    render_all(result, ctx.ws.figures, ctx.demo)
-    write_results(ctx.ws)
-    export(ctx.ws, ctx.config, ctx.store)
+    with Steps(["parse", "resolve", "exposures", "analyze", "figures", "report", "dashboard export"],
+               "refresh") as steps:
+        steps.start("parse")
+        parse_calls(ctx.store)
+        steps.start("resolve")
+        master = load_master(ctx.ws)
+        if master is not None:
+            resolve_holdings(ctx.ws, ctx.store, master)
+        steps.start("exposures")
+        date = asof or latest_factor_run(ctx.ws, universe)[0]
+        if date is not None:
+            compute_exposures(ctx.store, date, universe)
+        steps.start("analyze")
+        result = run_all(ctx.ws, ctx.config, ctx.store, date, universe, draws, _cutoffs(ctx), master)
+        steps.start("figures")
+        render_all(result, ctx.ws.figures, ctx.demo)
+        steps.start("report")
+        write_results(ctx.ws)
+        steps.start("dashboard export")
+        export(ctx.ws, ctx.config, ctx.store)
     click.echo("refreshed analysis, figures, RESULTS.md and dashboard data")
 
 
