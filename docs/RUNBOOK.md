@@ -272,7 +272,8 @@ aim collect --stage A --roster budget --pilot 1
   Gemini models often answer `503 high demand`; those calls are retried and, if still failing,
   left for the next run.
 - **Spending cap.** `collection.budget_cap_usd_by_roster.budget` in `config/experiment.yaml`
-  stops a stage at A $8, B $5, C $10. Free models are priced at $0.
+  stops a stage's paid calls at A $8, B $5, C $10. Free models are priced at $0 and are never
+  stopped by the cap; they are limited only by their hosts' quotas.
 - **Reproducibility.** Free endpoints can change the model behind a name or serve a quantised build.
   `model_returned` and the raw response (including OpenRouter's upstream provider) are kept for
   every call. Free-tier prompts may be used by the host for training; these prompts contain nothing

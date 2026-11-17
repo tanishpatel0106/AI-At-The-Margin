@@ -221,13 +221,15 @@ class Runner:
                 summary.skipped_quota += 1
                 return
             estimate = estimate_spec(self.config, spec, measured)["est_cost_usd"]
-            if self.budget_cap is not None and self.spent + self.reserved + estimate > self.budget_cap:
+            # The cap guards paid calls only; free-tier calls (estimated at $0) are always sent.
+            if (self.budget_cap is not None and estimate > 0
+                    and self.spent + self.reserved + estimate > self.budget_cap):
                 summary.skipped_budget += 1
                 if not self.budget_hit:
                     self.budget_hit = True
                     summary.messages.append(
                         f"budget guard: stage cap ${self.budget_cap:.2f} reached (spent ${self.spent:.2f}); "
-                        "remaining calls not sent")
+                        "remaining paid calls not sent (free calls continue)")
                 return
             self.reserved += estimate
             try:

@@ -175,3 +175,24 @@ def test_gemini_daily_quota_stops_only_that_model(config, tmp_path):
         assert "quota exhausted for gemini-3.8-flash" in summary.messages[-1]
     finally:
         store.close()
+
+
+def test_budget_cap_never_blocks_free_calls(config, tmp_path):
+    # A cap too small for any paid call still lets the $0 free-tier calls through.
+    config = deepcopy(config)
+    ws = Workspace("test", tmp_path, tmp_path / "docs")
+    store = Store(ws.db_path)
+    specs = [s for s in plan_stage(config, "A", 1, roster="budget")
+             if s.model_requested in ("gpt-oss-120b", "kimi-k2.6")]
+    body = {"model": "x", "choices": [{"message": {"content": "1. AAPL 10%"}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 20}}
+    transport = RecordingTransport(body)
+    try:
+        runner = Runner(ws, config, store, lambda: transport, "cap", 0.0000001, require_keys=False,
+                        unthrottled=True)
+        summary = asyncio.run(runner.run(specs))
+        n_free = sum(s.model_requested == "gpt-oss-120b" for s in specs)
+        assert summary.completed == n_free and summary.skipped_budget == len(specs) - n_free
+        assert {call[3]["model"] for call in transport.calls} == {"openai/gpt-oss-120b"}
+    finally:
+        store.close()
