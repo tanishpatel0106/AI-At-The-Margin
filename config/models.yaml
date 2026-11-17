@@ -22,7 +22,7 @@ providers:
     api: messages
     base_url: https://api.anthropic.com/v1
     env_key: AIM_ANTHROPIC_API_KEY
-    env_key_fallback: null   # never fall back to ANTHROPIC_API_KEY (clashes with Claude Code sessions)
+    env_key_fallback: [AIM_ANTHROPIC_KEY]   # never ANTHROPIC_API_KEY (clashes with Claude Code sessions)
     api_version: "2026-10-21"
     search_price_per_1k_calls: 10.0
     batch_discount: 0.5
@@ -40,6 +40,30 @@ providers:
     env_key: AIM_KIMI_API_KEY
     search_price_per_1k_calls: 5.0
     searches_per_invocation_assumed: 1.0
+
+  # ---- Budget roster hosts (docs/RUNBOOK.md "Budget roster"). Any provider with
+  # `api: chat_completions` uses the generic OpenAI-compatible adapter.
+  groq:
+    api: chat_completions
+    base_url: https://api.groq.com/openai/v1
+    env_key: AIM_GROQ_API_KEY
+  openrouter:
+    api: chat_completions
+    base_url: https://openrouter.ai/api/v1
+    env_key: AIM_OPENROUTER_API_KEY
+  nvidia:
+    api: chat_completions
+    base_url: https://integrate.api.nvidia.com/v1
+    env_key: AIM_NVIDIA_API_KEY
+  gemini:
+    api: gemini
+    base_url: https://generativelanguage.googleapis.com/v1beta
+    env_key: AIM_GEMINI_KEY
+    env_key_fallback: [AIM_GEMINI_API_KEY]
+    quota_per_model: true   # free-tier daily quotas are per model: one used up stops only that model
+    # Free tier: grounding is free up to the monthly allowance (then $14 / 1k queries on paid tiers).
+    search_price_per_1k_calls: 0.0
+    searches_per_invocation_assumed: 2.0
 
 models:
   # ---------------------------------------------------------------- OpenAI
@@ -88,6 +112,8 @@ models:
     generation: current
     size_class: small
     stages: [A, B]
+    rosters: [paper, budget]
+    roster_stages: {budget: [A, B, C]}   # small-model search arm
     release_date: null
     knowledge_cutoff: null
     price_in_per_m: 0.10
@@ -183,6 +209,8 @@ models:
     generation: current
     size_class: small
     stages: [A, B]
+    rosters: [paper, budget]
+    roster_stages: {budget: [A, B, C]}   # small-model search arm
     release_date: null
     knowledge_cutoff: null
     price_in_per_m: 0.10
@@ -235,6 +263,7 @@ models:
     generation: current
     size_class: small
     stages: [A, B]
+    rosters: [paper, budget]
     price_in_per_m: 0.30
     price_out_per_m: 1.20
     price_verified: true
@@ -264,6 +293,639 @@ models:
     price_verified: true
     reasoning_effort_default: high
     request_extra: {reasoning_effort: high}
+
+  # ================================================================ Budget roster
+  # `aim plan/collect --roster budget`. `id` is our label; `api_model` is what the host
+  # is sent. Free-tier hosts: Groq, NVIDIA (build.nvidia.com) and OpenRouter `:free`
+  # models (1,000 requests/day with >= $10 credit purchased). Paid OpenRouter prices from
+  # its /models endpoint on 17 Nov 2026. gpt-oss-20b and gemma-4-31b run on two hosts each
+  # as a hosting-robustness check. Smoke-tested 17 Nov 2026; dropped then: NVIDIA gemma-3-4b/12b
+  # (not enabled for the account) and OpenRouter inkling-2-small (agent harnesses only).
+  # ---- groq (free)
+  - id: gpt-oss-120b
+    api_model: openai/gpt-oss-120b
+    provider: groq
+    lab: openai
+    role: budget
+    generation: current
+    size_class: large
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: gpt-oss-20b
+    api_model: openai/gpt-oss-20b
+    provider: groq
+    lab: openai
+    role: budget
+    generation: current
+    size_class: small
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: qwen3.8-27b
+    api_model: qwen/qwen3.8-27b
+    provider: groq
+    lab: alibaba
+    role: budget
+    generation: current
+    size_class: medium
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  # ---- nvidia (free)
+  - id: nemotron-3-ultra
+    api_model: nvidia/nemotron-3-ultra-550b-a55b
+    provider: nvidia
+    lab: nvidia
+    role: budget
+    generation: current
+    size_class: large
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: nemotron-3.5-super
+    api_model: nvidia/nemotron-3.5-super-vl-120b-a12b
+    provider: nvidia
+    lab: nvidia
+    role: budget
+    generation: current
+    size_class: large
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: nemotron-3.5-lightning
+    api_model: nvidia/nemotron-3.5-lightning-30b-a3b
+    provider: nvidia
+    lab: nvidia
+    role: budget
+    generation: current
+    size_class: medium
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: nemotron-3-nano-omni
+    api_model: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
+    provider: nvidia
+    lab: nvidia
+    role: budget
+    generation: current
+    size_class: medium
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: nemotron-3.5-bolt
+    api_model: nvidia/nemotron-3.5-bolt-e4b
+    provider: nvidia
+    lab: nvidia
+    role: budget
+    generation: current
+    size_class: small
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: mistral-large-4
+    api_model: mistralai/mistral-large-4-1t-a52b
+    provider: nvidia
+    lab: mistral
+    role: budget
+    generation: current
+    size_class: large
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: minimax-m3.1-flash
+    api_model: minimaxai/minimax-m3.1-flash
+    provider: nvidia
+    lab: minimax
+    role: budget
+    generation: current
+    size_class: medium
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: step-5-preview
+    api_model: stepfun-ai/step-5-preview
+    provider: nvidia
+    lab: stepfun
+    role: budget
+    generation: current
+    size_class: large
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: muse-glimmer-30b
+    api_model: meta/muse-glimmer-30b
+    provider: nvidia
+    lab: meta
+    role: budget
+    generation: current
+    size_class: medium
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: gemma-4-31b
+    api_model: google/gemma-4-31b-it
+    provider: nvidia
+    lab: google
+    role: budget
+    generation: current
+    size_class: medium
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: laguna-xs-2.1
+    api_model: poolside/laguna-xs-2.1
+    provider: nvidia
+    lab: poolside
+    role: budget
+    generation: current
+    size_class: small
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: gpt-oss-20b-nvidia
+    api_model: openai/gpt-oss-20b
+    provider: nvidia
+    lab: openai
+    role: budget
+    generation: current
+    size_class: small
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  # ---- openrouter (free)
+  - id: ernie-5.5-flash
+    api_model: baidu/ernie-5.5-flash-preview:free
+    provider: openrouter
+    lab: baidu
+    role: budget
+    generation: current
+    size_class: medium
+    stages: [A, B]
+    rosters: [budget]
+    rate_group: openrouter_free
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: north-mini-code
+    api_model: cohere/north-mini-code:free
+    provider: openrouter
+    lab: cohere
+    role: budget
+    generation: current
+    size_class: small
+    stages: [A, B]
+    rosters: [budget]
+    rate_group: openrouter_free
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: dots-3-note
+    api_model: dots-studio/dots-3-note-preview:free
+    provider: openrouter
+    lab: dots
+    role: budget
+    generation: current
+    size_class: medium
+    stages: [A, B]
+    rosters: [budget]
+    rate_group: openrouter_free
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: ling-3.2-flash
+    api_model: inclusionai/ling-3.2-flash:free
+    provider: openrouter
+    lab: inclusionai
+    role: budget
+    generation: current
+    size_class: medium
+    stages: [A, B]
+    rosters: [budget]
+    rate_group: openrouter_free
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: lfm-3-1.7b
+    api_model: liquid/lfm-3-1.7b:free
+    provider: openrouter
+    lab: liquid
+    role: budget
+    generation: current
+    size_class: small
+    stages: [A, B]
+    rosters: [budget]
+    rate_group: openrouter_free
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: particle-1
+    api_model: particle-ai/particle-1:free
+    provider: openrouter
+    lab: particle
+    role: budget
+    generation: current
+    size_class: medium
+    stages: [A, B]
+    rosters: [budget]
+    rate_group: openrouter_free
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: flint-1.0
+    api_model: recursive/flint-v1.0:free
+    provider: openrouter
+    lab: recursive
+    role: budget
+    generation: current
+    size_class: medium
+    stages: [A, B]
+    rosters: [budget]
+    rate_group: openrouter_free
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  # ---- openrouter (paid)
+  - id: kimi-k2.6
+    api_model: moonshotai/kimi-k2.6
+    provider: openrouter
+    lab: moonshot
+    role: budget
+    generation: current
+    size_class: large
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0.65
+    price_out_per_m: 3.41
+    price_verified: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: deepseek-v4-pro-openrouter
+    api_model: deepseek/deepseek-v4-pro
+    provider: openrouter
+    lab: deepseek
+    role: budget
+    generation: current
+    size_class: large
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0.9
+    price_out_per_m: 1.5
+    price_verified: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: grok-4.3
+    api_model: x-ai/grok-4.3
+    provider: openrouter
+    lab: xai
+    role: budget
+    generation: current
+    size_class: large
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 1.25
+    price_out_per_m: 2.5
+    price_verified: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: glm-5.3
+    api_model: z-ai/glm-5.3
+    provider: openrouter
+    lab: zhipu
+    role: budget
+    generation: current
+    size_class: large
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0.07
+    price_out_per_m: 1.4
+    price_verified: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: llama-4-maverick
+    api_model: meta-llama/llama-4-maverick
+    provider: openrouter
+    lab: meta
+    role: budget
+    generation: current
+    size_class: large
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0.35
+    price_out_per_m: 1.0
+    price_verified: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: qwen3.7-plus
+    api_model: qwen/qwen3.7-plus
+    provider: openrouter
+    lab: alibaba
+    role: budget
+    generation: current
+    size_class: large
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0.32
+    price_out_per_m: 1.28
+    price_verified: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: seed-2.0-mini
+    api_model: bytedance-seed/seed-2.0-mini
+    provider: openrouter
+    lab: bytedance
+    role: budget
+    generation: current
+    size_class: small
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0.1
+    price_out_per_m: 0.4
+    price_verified: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: phi-4
+    api_model: microsoft/phi-4
+    provider: openrouter
+    lab: microsoft
+    role: budget
+    generation: current
+    size_class: small
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0.07
+    price_out_per_m: 0.14
+    price_verified: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: glm-5.3-flash
+    api_model: z-ai/glm-5.3-flash
+    provider: openrouter
+    lab: zhipu
+    role: budget
+    generation: current
+    size_class: medium
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0.04
+    price_out_per_m: 0.078
+    price_verified: true
+    reasoning_effort_default: null
+    request_extra: {}   # NVIDIA's free copy kept dropping connections
+  - id: gemma-4-26b-a4b
+    api_model: google/gemma-4-26b-a4b-it
+    provider: openrouter
+    lab: google
+    role: budget
+    generation: current
+    size_class: medium
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0.076
+    price_out_per_m: 0.255
+    price_verified: true
+    reasoning_effort_default: null
+    request_extra: {}   # the :free copy is rate-limited upstream
+  - id: gemma-4-31b-openrouter
+    api_model: google/gemma-4-31b-it
+    provider: openrouter
+    lab: google
+    role: budget
+    generation: current
+    size_class: medium
+    stages: [A, B]
+    rosters: [budget]
+    price_in_per_m: 0.2
+    price_out_per_m: 0.4
+    price_verified: true
+    reasoning_effort_default: null
+    request_extra: {}   # cross-host check vs NVIDIA's gemma-4-31b
+  # ---- gemini (free tier)
+  # Stage C is not planned for these yet: on this account's free tier every generateContent call
+  # with the google_search tool returns 429 RESOURCE_EXHAUSTED (no quota named), while the same
+  # models answer plain requests. Enable billing on the Google project, re-run one grounded smoke
+  # request, then add C to `stages` (the adapter already records queries and sources).
+  # Listed with /v1beta/models and probed 17 Nov 2026. Left out: aliases that serve another
+  # model (gemini-flash-latest, gemini-3.7-flash -> 3.8-flash; gemini-3.5-flash -> 3.6-flash;
+  # gemini-flash-lite-latest -> 3.5-flash-lite; gemini-3.1-flash-lite-preview -> 3.1-flash-lite),
+  # models with a free-tier limit of 0 (gemini-pro-latest/3.1-pro, gemini-4-argon, gemini-4-carbon,
+  # gemini-omni-*), 2.5 models closed to new users, and image/TTS/music/agent models.
+  - id: gemini-4-hydrogen
+    api_model: gemini-4-hydrogen
+    provider: gemini
+    lab: google
+    role: budget
+    generation: current
+    size_class: large
+    stages: [A, B]   # add C once grounding is enabled (see comment above)
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: gemini-3.8-flash
+    api_model: gemini-3.8-flash
+    provider: gemini
+    lab: google
+    role: budget
+    generation: current
+    size_class: medium
+    stages: [A, B]   # add C once grounding is enabled (see comment above)
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: gemini-3.6-flash
+    api_model: gemini-3.6-flash
+    provider: gemini
+    lab: google
+    role: budget
+    generation: current
+    size_class: medium
+    stages: [A, B]   # add C once grounding is enabled (see comment above)
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: gemini-3-flash-preview
+    api_model: gemini-3-flash-preview
+    provider: gemini
+    lab: google
+    role: budget
+    generation: current
+    size_class: medium
+    stages: [A, B]   # add C once grounding is enabled (see comment above)
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: gemini-3.5-flash-lite
+    api_model: gemini-3.5-flash-lite
+    provider: gemini
+    lab: google
+    role: budget
+    generation: current
+    size_class: small
+    stages: [A, B]   # add C once grounding is enabled (see comment above)
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: gemini-3.1-flash-lite
+    api_model: gemini-3.1-flash-lite
+    provider: gemini
+    lab: google
+    role: budget
+    generation: current
+    size_class: small
+    stages: [A, B]   # add C once grounding is enabled (see comment above)
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: gemma-4-26b-a4b-gemini
+    api_model: gemma-4-26b-a4b-it
+    provider: gemini
+    lab: google
+    role: budget
+    generation: current
+    size_class: medium
+    stages: [A, B]   # add C once grounding is enabled (see comment above)
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
+  - id: gemma-4-31b-gemini
+    api_model: gemma-4-31b-it
+    provider: gemini
+    lab: google
+    role: budget
+    generation: current
+    size_class: medium
+    stages: [A, B]   # add C once grounding is enabled (see comment above)
+    rosters: [budget]
+    price_in_per_m: 0
+    price_out_per_m: 0
+    price_verified: true
+    free_tier: true
+    reasoning_effort_default: null
+    request_extra: {}
 
 # Never planned (BUILD_BRIEF §1.2):
 excluded:

@@ -73,6 +73,9 @@ def experiment_version(config: Config) -> str:
             "stages": models[i].get("stages"),
             "request_extra": models[i].get("request_extra", {}),
         })
+        for key in ("api_model", "rosters", "roster_stages"):  # roster fields hash only when set
+            if models[i].get(key) is not None:
+                roster[-1][key] = models[i][key]
     payload = {
         "prompts": prompt_version(config),
         "roster": roster,

@@ -57,6 +57,10 @@ search_tools:
       tool: {type: web_search}
       max_output_tokens: 8192
       reasoning_effort: high
+  gemini:
+    default:
+      version: gemini_google_search
+      tool: {google_search: {}}
   kimi:
     default:
       version: kimi_responses_web_search
@@ -76,15 +80,30 @@ request:
     max_tokens: 8192
   kimi:
     max_completion_tokens: 8192
+  groq:
+    max_completion_tokens: 8192
+  openrouter:
+    max_tokens: 8192
+  nvidia:
+    max_tokens: 8192
+  gemini:
+    max_output_tokens: 16384     # Gemini counts thinking tokens against this limit
+    include_thoughts: true
 
 collection:
-  concurrency: {openai: 8, anthropic: 8, deepseek: 2, kimi: 1}
-  requests_per_minute: {openai: 300, anthropic: 200, deepseek: 30, kimi: 10}
+  # Keys are providers or a model's `rate_group`. Free tiers are kept under their published
+  # per-minute limits; daily quotas stop a group for the rest of the run (re-run to continue).
+  concurrency: {openai: 8, anthropic: 8, deepseek: 2, kimi: 1, groq: 2, openrouter_free: 2, openrouter: 4,
+                nvidia: 3, gemini: 2}
+  requests_per_minute: {openai: 300, anthropic: 200, deepseek: 30, kimi: 10, groq: 20, openrouter_free: 16,
+                        openrouter: 60, nvidia: 30, gemini: 8}
   max_attempts: 6
   base_delay_s: 2.0
   max_delay_s: 120.0
   timeout_s: 600
   budget_cap_usd: {A: 250.0, B: 150.0, C: 400.0}
+  budget_cap_usd_by_roster:      # hard stop for the low-cost roster (overrides the caps above)
+    budget: {A: 8.0, B: 5.0, C: 10.0}
 
 # Token assumptions for the dry-run estimate; replaced by pilot measurements
 # (`aim plan --dry-run` re-estimates from collected calls once any exist).
@@ -97,6 +116,7 @@ token_assumptions:
     previous_flagship: 4000
     two_back: 3000
     consumer_proxy: 2500
+    budget: 3000
   searches_per_call_when_enabled: 4
   search_content_tokens_per_search: 3500
   search_invocation_rate_assumed: 0.6

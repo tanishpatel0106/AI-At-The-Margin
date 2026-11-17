@@ -23,6 +23,13 @@ def get_logger(name: str) -> logging.Logger:
             format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
             datefmt="%H:%M:%S",
         )
+        # One INFO line per HTTP request drowns the progress bars; keep httpx to warnings and up
+        # unless AIM_LOG_LEVEL=DEBUG asks for everything.
+        if level != "DEBUG":
+            logging.getLogger("httpx").setLevel(logging.WARNING)
+        from .progress import install_logging_hook
+
+        install_logging_hook()
         _LOGGING_READY = True
     return logging.getLogger(name)
 

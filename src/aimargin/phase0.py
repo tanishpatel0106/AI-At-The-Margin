@@ -18,10 +18,11 @@ import datetime as dt
 from collections.abc import Callable
 from typing import Any
 
+from .progress import track
 from .prompts import experiment_version, prompt_version
 from .providers import api_key_for, make_adapter
 from .providers.base import Transport, TransportError
-from .settings import CONFIG_DIR, Config, Workspace, load_yaml
+from .settings import CONFIG_DIR, Config, Workspace, api_model_id, load_yaml
 from .utils import get_logger, read_json, utc_now, utc_now_iso, write_json
 from .wrds_io.connect import WRDS_HOST, WRDS_PORT, WrdsClient
 from .wrds_io.freshness import effective_latest_date
@@ -44,7 +45,7 @@ async def verify_providers(config: Config, transport_factory: Callable[[], Trans
         providers: dict[str, list[str]] = {}
         for model in models:
             providers.setdefault(model["provider"], []).append(model["id"])
-        for provider, model_ids in providers.items():
+        for provider, model_ids in track(list(providers.items()), "verify providers", unit="hosts"):
             entry: dict[str, Any] = {"key_present": False, "models_ok": [], "models_missing": [],
                                      "list_error": None, "search_test": None}
             key = api_key_for(provider, config)
@@ -57,7 +58,7 @@ async def verify_providers(config: Config, transport_factory: Callable[[], Trans
             try:
                 listed = set(await adapter.list_models())
                 for model_id in model_ids:
-                    if model_id in listed:
+                    if api_model_id(config.model(model_id)) in listed:
                         entry["models_ok"].append(model_id)
                     else:
                         entry["models_missing"].append(model_id)

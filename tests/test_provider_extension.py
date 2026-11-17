@@ -16,7 +16,7 @@ from aimargin.context import Context
 from aimargin.phase0 import verify_providers
 from aimargin.providers import api_key_for, make_adapter
 from aimargin.providers.base import HttpTransport, Transport, TransportError, TransportResponse
-from aimargin.settings import Workspace
+from aimargin.settings import Workspace, api_model_id
 from aimargin.store.db import Store
 from aimargin.utils import stable_hash, write_json
 
@@ -35,8 +35,10 @@ class FakeTransport(Transport):
                         if urlsplit(cfg["base_url"]).netloc == urlsplit(url).netloc)
         if method == "GET":
             self.gets.append(provider)
-            data = [{"id": model["id"]} for model in self.config.model_list(include_optional=True)
+            data = [{"id": api_model_id(model)} for model in self.config.model_list(include_optional=True)
                     if model["provider"] == provider]
+            if provider == "gemini":  # native API lists {"models": [{"name": "models/<id>"}]}
+                return TransportResponse(200, {}, {"models": [{"name": f"models/{row['id']}"} for row in data]}, "")
             return TransportResponse(200, {}, {"data": data}, "")
         self.posts.append(provider)
         assert url.endswith("/chat/completions")
@@ -147,7 +149,8 @@ def test_model_verification_and_batch_fail_closed(config, tmp_path, monkeypatch)
         monkeypatch.setenv(config.provider(model["provider"])["env_key"], "test")
     transport = FakeTransport(config)
     verified = asyncio.run(verify_providers(config, lambda: transport, search_test=False))
-    assert set(transport.gets) == {"openai", "anthropic", *PROVIDERS}
+    # Every roster's hosts are verified (model listings only).
+    assert set(transport.gets) == {model["provider"] for model in config.model_list(include_optional=True)}
     assert all(not row["models_missing"] and row["search_test"] is None for row in verified.values())
     assert transport.posts == []
 
@@ -198,6 +201,7 @@ def test_cli_pilot_requires_new_plan_and_uses_model_list_preflight(config, tmp_p
     result = cli.invoke(main, collect, input="y\n")
     assert result.exit_code == 0, result.output
     assert '"skipped_done": 48' in result.output and '"completed": 16' in result.output
-    assert set(transport.gets) == {"openai", "anthropic", *PROVIDERS}
+    # Every roster's hosts are verified (model listings only).
+    assert set(transport.gets) == {model["provider"] for model in config.model_list(include_optional=True)}
     assert set(transport.posts) == set(PROVIDERS)
     assert len(transport.posts) == 16

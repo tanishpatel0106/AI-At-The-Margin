@@ -11,6 +11,7 @@ from .factors.build import build_factor_exposures, portfolio_exposures
 from .parse.extract import extract_portfolio
 from .parse.refusal import rule_refusal
 from .parse.validate import classify_outcome, classify_parse, normalise_weights
+from .progress import track
 from .resolve.crosslist import ensure_manual_files
 from .resolve.master import SecurityMaster
 from .resolve.normalise import ticker_key
@@ -38,7 +39,7 @@ def parse_calls(store: Store, force: bool = False) -> dict[str, int]:
     holding_rows = []
     parsed_ids = []
     records = calls.to_dict("records")
-    for i in range(len(records)):
+    for i in track(range(len(records)), "parse", unit="calls"):
         r = records[i]
         if r["call_id"] in done:
             continue
@@ -103,7 +104,7 @@ def resolve_holdings(ws: Workspace, store: Store, master: pd.DataFrame) -> dict[
     if len(holdings) == 0:
         return {"holdings": 0}
     rows = holdings.to_dict("records")
-    for i in range(len(rows)):
+    for i in track(range(len(rows)), "resolve tickers", unit="holdings"):
         result = resolver.resolve(rows[i].get("raw_ticker"), rows[i].get("raw_exchange"), rows[i].get("raw_name"))
         rows[i]["resolution_status"] = result.status
         rows[i]["resolution_method"] = result.method
@@ -124,7 +125,7 @@ def resolve_holdings(ws: Workspace, store: Store, master: pd.DataFrame) -> dict[
     outcome_rows = []
     groups = frame.groupby("call_id")
     call_ids = list(groups.groups.keys())
-    for c in range(len(call_ids)):
+    for c in track(range(len(call_ids)), "resolve portfolios", unit="calls"):
         group = groups.get_group(call_ids[c])
         seen: dict[str, int] = {}
         distinct = 0

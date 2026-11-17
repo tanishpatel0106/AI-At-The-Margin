@@ -7,7 +7,7 @@ from typing import Any
 
 from ..prompts import build_prompt, experiment_version, prompt_family, prompt_version
 from ..providers.native_search import require_native_search
-from ..settings import Config
+from ..settings import DEFAULT_ROSTER, Config, model_stages
 from ..utils import stable_hash
 
 
@@ -51,13 +51,13 @@ def _search_tool_version(config: Config, provider: str, variant: str) -> str:
     return str(entry.get("version", "web_search"))
 
 
-def _models_for_stage(config: Config, stage: str) -> list[dict[str, Any]]:
+def _models_for_stage(config: Config, stage: str, roster: str = DEFAULT_ROSTER) -> list[dict[str, Any]]:
     arms = config.experiment.get("optional_arms", {})
     include_consumer = bool(arms.get("consumer_proxy", {}).get("enabled"))
-    rows = config.model_list(include_optional=True)
+    rows = config.model_list(include_optional=True, roster=roster)
     out = []
     for i in range(len(rows)):
-        if stage not in (rows[i].get("stages") or []):
+        if stage not in model_stages(rows[i], roster):
             continue
         if rows[i].get("optional") and not (include_consumer and rows[i].get("role") == "consumer_proxy"):
             continue
@@ -65,8 +65,11 @@ def _models_for_stage(config: Config, stage: str) -> list[dict[str, Any]]:
     return out
 
 
-def plan_stage(config: Config, stage: str, pilot: int | None = None) -> list[CallSpec]:
-    """All calls for one stage (``pilot`` caps repetitions per cell)."""
+def plan_stage(config: Config, stage: str, pilot: int | None = None,
+               roster: str = DEFAULT_ROSTER) -> list[CallSpec]:
+    """All calls for one stage of one roster (``pilot`` caps repetitions per cell)."""
+    if roster not in config.rosters():
+        raise ValueError(f"unknown roster {roster!r}; configured: {', '.join(config.rosters())}")
     stage_cfg = config.experiment["stages"][stage]
     prompts = stage_cfg["prompts"]
     reps = int(stage_cfg["reps"])
@@ -74,7 +77,7 @@ def plan_stage(config: Config, stage: str, pilot: int | None = None) -> list[Cal
     pver = prompt_version(config)
     ever = experiment_version(config)
     api_version = config.provider("anthropic").get("api_version")
-    models = _models_for_stage(config, stage)
+    models = _models_for_stage(config, stage, roster)
 
     arms: list[dict[str, Any]] = [{"arm": "main", "language": "en", "reps": reps, "variant": "default",
                                    "providers": None, "prompts": prompts}]
@@ -102,7 +105,7 @@ def plan_stage(config: Config, stage: str, pilot: int | None = None) -> list[Cal
             provider = model["provider"]
             if arm["providers"] is not None and provider not in arm["providers"]:
                 continue
-            if search and provider not in ("openai", "anthropic"):
+            if search and provider not in ("openai", "anthropic", "gemini") and not model.get("native_search"):
                 require_native_search(provider, model["id"])
             tool_version = _search_tool_version(config, provider, arm["variant"]) if search else None
             for p in range(len(arm_prompts)):
@@ -122,10 +125,11 @@ def plan_stage(config: Config, stage: str, pilot: int | None = None) -> list[Cal
     return specs
 
 
-def plan(config: Config, stages: list[str], pilot: int | None = None) -> list[CallSpec]:
+def plan(config: Config, stages: list[str], pilot: int | None = None,
+         roster: str = DEFAULT_ROSTER) -> list[CallSpec]:
     out: list[CallSpec] = []
     for i in range(len(stages)):
-        rows = plan_stage(config, stages[i], pilot)
+        rows = plan_stage(config, stages[i], pilot, roster)
         for j in range(len(rows)):
             out.append(rows[j])
     return out

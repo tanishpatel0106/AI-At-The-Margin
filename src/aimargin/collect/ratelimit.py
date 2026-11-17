@@ -46,3 +46,18 @@ def backoff_delay(attempt: int, base_s: float, max_s: float, retry_after: float 
         return min(max_s, retry_after + generator.uniform(0.0, 1.0))
     delay = base_s * (2.0 ** max(0, attempt - 1))
     return min(max_s, delay * generator.uniform(0.5, 1.5))
+
+
+DAILY_QUOTA_MARKERS = ("per day", "per-day", "perday", "requests per day", "(rpd)", "free-models-per-day",
+                       "daily", "exceeded_current_quota", "insufficient_quota")
+
+
+def is_quota_exhausted(status: int | None, message: str) -> bool:
+    """A 429 that waiting minutes will not fix: a daily or account quota is used up."""
+    if status != 429:
+        return False
+    text = message.lower()
+    for marker in DAILY_QUOTA_MARKERS:
+        if marker in text:
+            return True
+    return False
