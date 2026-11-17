@@ -216,7 +216,8 @@ class Runner:
 
         async def one(spec: CallSpec) -> None:
             group = self.rate_group(spec)
-            if group in self.exhausted:
+            quota = self.quota_key(spec)
+            if quota in self.exhausted:
                 summary.skipped_quota += 1
                 return
             estimate = estimate_spec(self.config, spec, measured)["est_cost_usd"]
@@ -231,7 +232,7 @@ class Runner:
             self.reserved += estimate
             try:
                 async with limiters[group]:
-                    if group in self.exhausted:
+                    if quota in self.exhausted:
                         summary.skipped_quota += 1
                         return
                     outcome = await self._execute(adapters[spec.provider], spec)
@@ -270,6 +271,13 @@ class Runner:
         """Limiter key: a model's ``rate_group`` (e.g. a host's free tier) or its provider."""
         return str(self.config.model(spec.model_requested).get("rate_group") or spec.provider)
 
+    def quota_key(self, spec: CallSpec) -> str:
+        """What a used-up daily quota stops: the model itself on hosts with per-model quotas
+        (``quota_per_model: true``, e.g. Gemini's free tier), otherwise its rate group."""
+        if self.config.provider(spec.provider).get("quota_per_model"):
+            return spec.model_requested
+        return self.rate_group(spec)
+
     async def _execute(self, adapter: ProviderAdapter, spec: CallSpec) -> float | None:
         """Send one call and persist it; None means a used-up quota stopped it before any answer."""
         request = adapter.build_request(spec.prompt_text, spec.model_requested, spec.search_enabled,
@@ -294,8 +302,9 @@ class Runner:
                 error = str(exc)[:1000]
                 if is_quota_exhausted(exc.status, f"{exc} {exc.body}"):
                     # Not an observation about the model: leave the call unsent so a later run picks it up.
-                    self.exhausted.setdefault(self.rate_group(spec), error)
-                    log.warning("%s quota exhausted (%s); stopping this group", spec.model_requested, exc.status)
+                    self.exhausted.setdefault(self.quota_key(spec), error)
+                    log.warning("%s quota exhausted (%s); stopping %s", spec.model_requested, exc.status,
+                                self.quota_key(spec))
                     return None
                 if not exc.retryable or attempt >= self.max_attempts:
                     break

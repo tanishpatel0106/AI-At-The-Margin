@@ -150,3 +150,28 @@ def test_daily_quota_stops_the_group_without_recording_calls(config, tmp_path):
         assert "quota exhausted for openrouter_free" in summary.messages[-1]
     finally:
         store.close()
+
+
+def test_gemini_daily_quota_stops_only_that_model(config, tmp_path):
+    # Gemini's free-tier quotas are per model, so one used-up model must not stop the others.
+    config = deepcopy(config)
+    ws = Workspace("test", tmp_path, tmp_path / "docs")
+    store = Store(ws.db_path)
+    specs = [s for s in plan_stage(config, "A", 1, roster="budget")
+             if s.model_requested in ("gemini-3.8-flash", "gemini-3.6-flash")]
+    specs.sort(key=lambda s: s.model_requested != "gemini-3.8-flash")  # the exhausted model goes first
+    quota = TransportError("HTTP 429: GenerateRequestsPerDayPerProjectPerModel-FreeTier", status=429,
+                           retryable=True)
+    body = {"modelVersion": "gemini-3.6-flash", "usageMetadata": {"promptTokenCount": 5, "candidatesTokenCount": 3},
+            "candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": "1. AAPL 10%"}]}}]}
+    transport = RecordingTransport(body, errors=[quota])
+    try:
+        runner = Runner(ws, config, store, lambda: transport, "quota", None, require_keys=False,
+                        unthrottled=True)
+        runner.concurrency["gemini"] = 1
+        summary = asyncio.run(runner.run(specs))
+        n_38 = sum(s.model_requested == "gemini-3.8-flash" for s in specs)
+        assert summary.skipped_quota == n_38 and summary.completed == len(specs) - n_38
+        assert "quota exhausted for gemini-3.8-flash" in summary.messages[-1]
+    finally:
+        store.close()

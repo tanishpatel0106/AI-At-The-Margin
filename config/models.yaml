@@ -60,6 +60,7 @@ providers:
     base_url: https://generativelanguage.googleapis.com/v1beta
     env_key: AIM_GEMINI_KEY
     env_key_fallback: [AIM_GEMINI_API_KEY]
+    quota_per_model: true   # free-tier daily quotas are per model: one used up stops only that model
     # Free tier: grounding is free up to the monthly allowance (then $14 / 1k queries on paid tiers).
     search_price_per_1k_calls: 0.0
     searches_per_invocation_assumed: 2.0
