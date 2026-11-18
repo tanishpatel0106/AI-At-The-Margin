@@ -69,3 +69,38 @@ def test_log_lines_print_above_a_live_bar():
     text = out.getvalue()
     # the bar is cleared, the record printed, then the bar redrawn
     assert "\r\033[2Kretrying\n\r\033[2Kbar [" in text
+
+
+def test_load_dotenv(tmp_path, monkeypatch):
+    from aimargin.utils import load_dotenv
+
+    env = tmp_path / ".env"
+    env.write_text(
+        "# comment\n"
+        "AIM_T_PLAIN=abc123          # inline comment\n"
+        "export AIM_T_EXPORTED=xyz\n"
+        "AIM_T_QUOTED=\"has # hash\"\n"
+        "AIM_T_EMPTY=                # left blank\n"
+        "AIM_T_SHELL=from-file\n"
+        "not a variable line\n", encoding="utf-8")
+    for name in ("AIM_T_PLAIN", "AIM_T_EXPORTED", "AIM_T_QUOTED", "AIM_T_EMPTY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("AIM_T_SHELL", "from-shell")
+    loaded = load_dotenv(env)
+    import os
+    assert sorted(loaded) == ["AIM_T_EXPORTED", "AIM_T_PLAIN", "AIM_T_QUOTED"]
+    assert os.environ["AIM_T_PLAIN"] == "abc123" and os.environ["AIM_T_EXPORTED"] == "xyz"
+    assert os.environ["AIM_T_QUOTED"] == "has # hash" and "AIM_T_EMPTY" not in os.environ
+    assert os.environ["AIM_T_SHELL"] == "from-shell"  # the shell wins
+    for name in loaded:
+        monkeypatch.delenv(name)
+
+
+def test_bar_keeps_ticking_while_waiting(monkeypatch):
+    # Nothing finishes, yet the bar is redrawn so elapsed time keeps moving.
+    import time as real_time
+
+    out = io.StringIO()
+    with Progress(5, "collect A", stream=out, interactive=True):
+        real_time.sleep(2.3)
+    assert out.getvalue().count("\r\033[2K") >= 3  # first draw, at least two ticks, final line

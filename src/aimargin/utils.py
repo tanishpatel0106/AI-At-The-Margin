@@ -34,6 +34,44 @@ def get_logger(name: str) -> logging.Logger:
     return logging.getLogger(name)
 
 
+def load_dotenv(path: Path, override: bool = False) -> list[str]:
+    """Load ``KEY=value`` lines from a .env file into ``os.environ``; return the names set.
+
+    Variables already set in the shell win unless ``override``. Handles ``export KEY=...``,
+    quotes, blank values (skipped) and ``# comments`` (whole-line, or after whitespace when the
+    value is unquoted). Values are never logged.
+    """
+    if not path.is_file():
+        return []
+    loaded: list[str] = []
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for i in range(len(lines)):
+        line = lines[i].strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export "):].strip()
+        key, sep, value = line.partition("=")
+        key = key.strip()
+        if not sep or not key.replace("_", "").isalnum():
+            continue
+        value = value.strip()
+        if value[:1] in ("'", '"') and value.count(value[0]) >= 2:
+            value = value[1:value.index(value[0], 1)]
+        elif value.startswith("#"):  # `KEY=   # comment`: a blank value
+            value = ""
+        else:
+            for marker in (" #", "\t#"):
+                if marker in value:
+                    value = value[:value.index(marker)]
+            value = value.strip()
+        if not value or (key in os.environ and not override):
+            continue
+        os.environ[key] = value
+        loaded.append(key)
+    return loaded
+
+
 def utc_now() -> dt.datetime:
     return dt.datetime.now(dt.UTC)
 
