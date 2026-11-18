@@ -36,6 +36,8 @@ def total_returns(prices: pd.DataFrame, fx_wide: pd.DataFrame) -> pd.DataFrame:
 
     fx_long = fx_wide.stack().rename("usd_per_unit").reset_index()
     fx_long.columns = ["date", "currency", "usd_per_unit"]
+    # A currency column that is all missing makes the stacked series `object`; keep it numeric.
+    fx_long["usd_per_unit"] = pd.to_numeric(fx_long["usd_per_unit"], errors="coerce")
     work = work.merge(fx_long, on=["date", "currency"], how="left")
     prev_fx = work["usd_per_unit"].shift(1).where(same_currency)
     fx_ratio = work["usd_per_unit"] / prev_fx
@@ -67,5 +69,6 @@ def to_wide(returns: pd.DataFrame, primary: pd.DataFrame, column: str = "ret_usd
     """Dates x issuer_id matrix using each issuer's primary issue."""
     keys = primary[["gvkey", "iid", "issuer_id"]].drop_duplicates(subset=["issuer_id"])
     merged = returns.merge(keys, on=["gvkey", "iid"], how="inner")
+    merged[column] = pd.to_numeric(merged[column], errors="coerce")
     wide = merged.pivot_table(index="date", columns="issuer_id", values=column, aggfunc="last")
-    return wide.sort_index()
+    return wide.sort_index().astype(float)
