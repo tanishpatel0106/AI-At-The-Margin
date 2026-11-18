@@ -3,8 +3,8 @@ import { ChartCard, Empty } from "@/components/charts/ChartCard";
 import { Heatmap } from "@/components/charts/Heatmap";
 import { DataTable, LegendRow, Segmented, SectionTitle } from "@/components/charts/Primitives";
 import { ColoredBars, Lines, Scatterplot, StackedBars } from "@/components/charts/RC";
-import { useBundle } from "@/lib/data";
-import { CORE_FACTORS, FACTOR_LABEL, num, PROVIDER_COLOR, SERIES, shortModel, signed } from "@/lib/format";
+import { providersOf, useBundle } from "@/lib/data";
+import { CORE_FACTORS, FACTOR_LABEL, num, providerColor, providerLabel, SERIES, shortModel, signed } from "@/lib/format";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export function Factors() {
@@ -31,7 +31,7 @@ export function Factors() {
   const points: any[] = space.pca?.points ?? [];
   const groups = useMemo(() => {
     if (colorBy === "provider") {
-      return ["openai", "anthropic"].map((p) => ({ name: p, color: PROVIDER_COLOR[p], points: points.filter((x) => x.provider === p) }));
+      return providersOf(meta).map((p) => ({ name: providerLabel(p), color: providerColor(p), points: points.filter((x) => x.provider === p) })).filter((g) => g.points.length > 0);
     }
     return [["A", "Stage A free-form"], ["B", "Stage B mandates"], ["C", "Stage C search"]].map(([s, label], i) => ({ name: label, color: SERIES[i], points: points.filter((x) => x.stage === s) }));
   }, [points, colorBy]);

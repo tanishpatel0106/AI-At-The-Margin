@@ -128,7 +128,8 @@ it. Delete a cache file to force a re-pull.
 aim refresh
 ```
 
-This runs parse, resolve, exposures, analyze, figures, report and dashboard export. Then edit the "Note" column of
+This runs parse, resolve, exposures, analyze (the paper's OpenAI/Anthropic baseline, then every model that ran),
+figures, report and dashboard export. Then edit the "Note" column of
 `docs/RESULTS.md`: each difference from the paper needs a substantive explanation before circulating.
 
 ```bash
@@ -136,6 +137,13 @@ aim dashboard serve
 ```
 
 Open http://127.0.0.1:8765 and switch between the **live** and **demo** datasets in the header.
+
+The dashboard lists **only models with completed calls**, and for each only the stages it has run
+(the roster shows completed calls per stage). Planned counts, progress and the budget estimate
+cover just those models and stages, and the budget caps are those of the roster they ran under.
+Prices that are not verified (`price_verified: false`) are never shown, and neither are costs
+computed from them; free models show as "free". `aim dashboard export --cohort baseline` limits it
+to OpenAI and Anthropic.
 
 ## 6. Manual files (`data/manual/`)
 
@@ -196,8 +204,8 @@ After parsing, resolution, and exposure aggregation, `aim analyze` and
 `outputs/expanded` under the data directory. Run `aim figures --cohort expanded`
 to render figures and their CSVs in `outputs/expanded/figures` from that saved
 analysis. Figures that require unavailable Stage B or C inputs are skipped.
-Default figures, the paper comparison, the report, and dashboard portfolio views
-use the baseline.
+Default figures, the paper comparison and the report use the baseline; the dashboard uses the
+expanded analysis when it exists (`aim refresh` writes both).
 
 ## Expanded Stage C search pilot
 
@@ -214,7 +222,7 @@ aim collect --stage C --pilot 1
 ```
 
 Use `aim analyze --cohort expanded` for the combined analysis. Default analysis
-and dashboard outputs still use the OpenAI/Anthropic baseline. For the expanded
+outputs still use the OpenAI/Anthropic baseline; the dashboard shows the expanded one. For the expanded
 models, the Responses endpoint can behave differently from the Chat Completions
 endpoint used in A/B. Kimi uses its Responses reasoning defaults and may decide
 to search before model generation.
@@ -278,8 +286,9 @@ aim collect --stage A --roster budget --pilot 1
   `model_returned` and the raw response (including OpenRouter's upstream provider) are kept for
   every call. Free-tier prompts may be used by the host for training; these prompts contain nothing
   private.
-- **Analysis.** Budget models are not OpenAI/Anthropic baseline models, so analyse them with
-  `aim analyze --cohort expanded`.
+- **Analysis.** Budget models are not OpenAI/Anthropic baseline models, so they are analysed by
+  `aim analyze --cohort expanded`, which `aim refresh` runs; the dashboard then shows every budget
+  model that has completed calls.
 
 ### Keys in a .env file
 

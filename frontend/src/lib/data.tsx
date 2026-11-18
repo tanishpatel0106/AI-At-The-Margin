@@ -4,14 +4,18 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 export type Any = any;
 
 export interface RosterModel {
-  id: string; provider: string; role: string; generation: string; size_class: string; stages: string[];
-  optional: boolean; knowledge_cutoff: string | null; price_in_per_m: number; price_out_per_m: number;
-  price_verified: boolean;
+  id: string; provider: string; lab?: string; role: string; generation: string; size_class: string;
+  /** Stages this model has completed calls in (the dashboard lists only models that ran). */
+  stages: string[]; calls_completed?: Record<string, number>; free_tier?: boolean;
+  optional: boolean; knowledge_cutoff: string | null;
+  /** Null when the price is unverified: placeholder prices are never shown. */
+  price_in_per_m: number | null; price_out_per_m: number | null; price_verified: boolean;
 }
 export interface Meta {
   dataset: string; synthetic: boolean; generated_ts_utc: string; experiment_version: string;
   prompt_version: string; asof: string | null; universe: string | null; roster: RosterModel[];
   prompts: { id: string; family: string; label: string; text: string }[]; planned: Record<string, number>;
+  cohort?: string; providers?: string[];
 }
 export interface PortfolioRow {
   call_id: string; stage: string; provider: string; model_requested: string; role: string; prompt_id: string;
@@ -161,10 +165,19 @@ export async function loadDetail(dataset: string, callId: string): Promise<Any> 
   return getJSON<Any>(`/data/${dataset}/details/${callId}.json`);
 }
 
-export function modelOrder(meta: Meta, present?: Set<string>): string[] {
-  const roles = ["flagship", "mainstream", "mid", "small", "previous_flagship", "two_back", "consumer_proxy"];
+/** Hosts with models in the roster: OpenAI and Anthropic first, then the rest in roster order. */
+export function providersOf(meta: Meta): string[] {
   const out: string[] = [];
-  for (const provider of ["openai", "anthropic"]) {
+  for (const p of ["openai", "anthropic"]) if (meta.roster.some((m) => m.provider === p)) out.push(p);
+  for (const m of meta.roster) if (!out.includes(m.provider)) out.push(m.provider);
+  return out;
+}
+
+export function modelOrder(meta: Meta, present?: Set<string>): string[] {
+  const roles = ["flagship", "mainstream", "mid", "small", "previous_flagship", "two_back", "consumer_proxy", "budget"];
+  for (const m of meta.roster) if (!roles.includes(m.role)) roles.push(m.role);
+  const out: string[] = [];
+  for (const provider of providersOf(meta)) {
     for (const role of roles) {
       for (const m of meta.roster) {
         if (m.provider === provider && m.role === role && (!present || present.has(m.id))) out.push(m.id);

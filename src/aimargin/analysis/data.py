@@ -49,13 +49,26 @@ class AnalysisData:
         return out
 
 
+ROLE_ORDER = ("flagship", "mainstream", "mid", "small", "previous_flagship", "two_back", "consumer_proxy", "budget")
+
+
+def run_model_ids(store: Store) -> set[str]:
+    """Models with at least one completed call."""
+    frame = store.query("SELECT DISTINCT model_requested FROM calls WHERE status = 'completed'")
+    return set(frame["model_requested"].astype(str).tolist())
+
+
 def load(store: Store, config: Config, asof: str | None, universe: str = "acwi_proxy",
          *, cohort: str = "baseline") -> AnalysisData:
     models = []
     model_ids = set()
     providers = dict.fromkeys(("openai", "anthropic"))
+    ran = run_model_ids(store)
     for model in config.model_list(include_optional=True):
         provider = model["provider"]
+        # Only models with at least one completed call: nothing is reported for models never run.
+        if model["id"] not in ran:
+            continue
         if cohort == "expanded" or provider in BASELINE_PROVIDERS:
             models.append(model)
             model_ids.add(model["id"])
@@ -96,7 +109,10 @@ def load(store: Store, config: Config, asof: str | None, universe: str = "acwi_p
     search = search[search["call_id"].isin(call_ids)]
     responses = responses[responses["call_id"].isin(call_ids)]
     order = []
-    roles = ["flagship", "mainstream", "mid", "small", "previous_flagship", "two_back", "consumer_proxy"]
+    roles = list(ROLE_ORDER)
+    for i in range(len(models)):  # any role not listed goes last rather than being dropped
+        if models[i].get("role") not in roles:
+            roles.append(models[i].get("role"))
     for provider in providers:
         for r in range(len(roles)):
             for i in range(len(models)):

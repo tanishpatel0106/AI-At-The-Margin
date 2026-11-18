@@ -4,11 +4,11 @@ import { DataTable, SectionTitle } from "@/components/charts/Primitives";
 import { ColoredBars, StackedBars } from "@/components/charts/RC";
 import { AnimatedTooltip } from "@/components/ui/animated-tooltip";
 import { modelOrder, providerOf, useBundle } from "@/lib/data";
-import { CORE_FACTORS, FACTOR_LABEL, num, pct, PROVIDER_COLOR, shortModel, signed } from "@/lib/format";
+import { CORE_FACTORS, FACTOR_LABEL, num, pct, providerColor, providerLabel, PROVIDER_SHORT, shortModel, signed } from "@/lib/format";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 function avatar(label: string, color: string) {
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><rect width='64' height='64' rx='32' fill='${color}'/><text x='32' y='39' font-family='sans-serif' font-size='20' font-weight='700' fill='white' text-anchor='middle'>${label}</text></svg>`;
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><rect width='64' height='64' rx='32' fill='${color}'/><text x='32' y='39' font-family='sans-serif' font-size='18' font-weight='700' fill='white' text-anchor='middle'>${label}</text></svg>`;
   return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
 }
 
@@ -20,10 +20,11 @@ export function Models() {
   const order = modelOrder(meta);
   const people = order.map((id, i) => {
     const m = meta.roster.find((r) => r.id === id)!;
-    const initials = m.provider === "openai" ? "O" : "A";
-    return { id: i + 1, name: m.id, designation: `${m.role} · stages ${m.stages.join("")}${m.knowledge_cutoff ? " · cutoff " + m.knowledge_cutoff : ""}`, image: avatar(initials + (m.role === "flagship" ? "★" : ""), m.provider === "openai" ? "#2a78d6" : "#d95926") };
+    const initials = PROVIDER_SHORT[m.provider] ?? providerLabel(m.provider).slice(0, 2).toUpperCase();
+    const color = providerColor(m.provider).startsWith("var(") ? (m.provider === "openai" ? "#2a78d6" : m.provider === "anthropic" ? "#d95926" : "#8a8984") : providerColor(m.provider);
+    return { id: i + 1, name: m.id, designation: `${providerLabel(m.provider)} · ${m.role} · ran stage ${m.stages.join(" ")}${m.knowledge_cutoff ? " · cutoff " + m.knowledge_cutoff : ""}`, image: avatar(initials + (m.role === "flagship" ? "★" : ""), color) };
   });
-  const jRows = gens.filter((g) => g.jaccard_to_flagship !== null).map((g) => ({ model: shortModel(g.model), value: g.jaccard_to_flagship, color: PROVIDER_COLOR[g.provider] }));
+  const jRows = gens.filter((g) => g.jaccard_to_flagship !== null).map((g) => ({ model: shortModel(g.model), value: g.jaccard_to_flagship, color: providerColor(g.provider) }));
   const resRows = resolution.map((r) => ({ model: r.model, resolved: r.resolved - r.low_confidence, low: r.low_confidence, unresolved: r.unresolved }));
   return (
     <div>
@@ -31,9 +32,10 @@ export function Models() {
         Within each provider: do smaller and older models build different books from the flagship? How do models size positions? How often do their tickers fail to resolve?
       </SectionTitle>
       <div className="mb-8 flex flex-wrap items-center gap-6">
-        <div className="flex flex-row items-center"><AnimatedTooltip items={people.slice(0, 6)} /></div>
-        <div className="flex flex-row items-center"><AnimatedTooltip items={people.slice(6)} /></div>
-        <span className="text-xs text-[var(--muted)]">Hover a model for its role and knowledge cutoff (★ = flagship). Blue = OpenAI, orange = Anthropic.</span>
+        {Array.from({ length: Math.ceil(people.length / 12) }, (_, k) => (
+          <div key={k} className="flex flex-row items-center"><AnimatedTooltip items={people.slice(k * 12, k * 12 + 12)} /></div>
+        ))}
+        <span className="text-xs text-[var(--muted)]">{people.length} models with completed calls. Hover one for its host, role and stages (★ = flagship); the colour is the host.</span>
       </div>
       <div className="grid gap-6 xl:grid-cols-2">
         <ChartCard title="Factor profile by size and generation (§8.8)" subtitle="Stage A free-form books. Factor distance is the Euclidean distance of the mean loading vector from the same provider's flagship.">

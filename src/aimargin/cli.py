@@ -448,12 +448,16 @@ def dashboard() -> None:
 
 
 @dashboard.command("export")
+@click.option("--cohort", type=click.Choice(["baseline", "expanded"]), default="expanded", show_default=True,
+              help="expanded: every model that has run (needs `aim analyze --cohort expanded`); "
+                   "baseline: OpenAI and Anthropic only.")
 @click.pass_obj
-def dashboard_export(obj: dict) -> None:
+def dashboard_export(obj: dict, cohort: str) -> None:
+    """Export what the dashboard shows: only models with completed calls, in the stages they ran."""
     from .dashboard.export import export
 
     ctx = _ctx(obj)
-    click.echo(f"exported to {export(ctx.ws, ctx.config, ctx.store)}")
+    click.echo(f"exported to {export(ctx.ws, ctx.config, ctx.store, cohort=cohort)}")
 
 
 @dashboard.command("serve")
@@ -508,8 +512,8 @@ def refresh(obj: dict, asof: str | None, universe: str, draws: int | None) -> No
     from .progress import Steps
 
     ctx = _ctx(obj)
-    with Steps(["parse", "resolve", "exposures", "analyze", "figures", "report", "dashboard export"],
-               "refresh") as steps:
+    with Steps(["parse", "resolve", "exposures", "analyze", "analyze all models", "figures", "report",
+                "dashboard export"], "refresh") as steps:
         steps.start("parse")
         parse_calls(ctx.store)
         steps.start("resolve")
@@ -522,6 +526,8 @@ def refresh(obj: dict, asof: str | None, universe: str, draws: int | None) -> No
             compute_exposures(ctx.store, date, universe)
         steps.start("analyze")
         result = run_all(ctx.ws, ctx.config, ctx.store, date, universe, draws, _cutoffs(ctx), master)
+        steps.start("analyze all models")  # every host's models that ran; this is what the dashboard shows
+        run_all(ctx.ws, ctx.config, ctx.store, date, universe, draws, _cutoffs(ctx), master, cohort="expanded")
         steps.start("figures")
         render_all(result, ctx.ws.figures, ctx.demo)
         steps.start("report")

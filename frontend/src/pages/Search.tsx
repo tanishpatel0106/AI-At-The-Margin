@@ -5,7 +5,7 @@ import { Heatmap } from "@/components/charts/Heatmap";
 import { DataTable, Pill, Segmented, SectionTitle, StatTile } from "@/components/charts/Primitives";
 import { StackedBars } from "@/components/charts/RC";
 import { useBundle } from "@/lib/data";
-import { num, pct, PROVIDER_COLOR, SERIES, shortModel } from "@/lib/format";
+import { num, pct, providerColor, SERIES, shortModel } from "@/lib/format";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const CLASSES = [
@@ -40,7 +40,7 @@ export function Search() {
           {tasks.length ? <Dumbbell rows={tasks.map((t) => ({ label: t.task.replace(" mandate", ""), before: t.offline?.mean ?? null, after: t.connected?.mean ?? null, note: t.share_invoked !== null ? `${pct(t.share_invoked)} searched` : "", color: (t.connected?.mean ?? 0) - (t.offline?.mean ?? 0) > 0.2 ? "var(--critical)" : "var(--s1)" }))} xLabel="momentum loading" /> : <Empty text="Stage C not collected yet." />}
         </ChartCard>
         <ChartCard figure="Fig. 5b" title="The Momentum mandate, by model" subtitle="Grey arrows: models that did not search. A capable instruction and current information together produce the exposure; neither stands in for the other.">
-          {byModel.length ? <Dumbbell rows={byModel.map((r) => ({ label: shortModel(r.model), before: r.offline?.mean ?? null, after: r.connected?.mean ?? null, note: r.share_invoked !== null ? `${pct(r.share_invoked)} searched` : "", color: (r.share_invoked ?? 0) > 0 ? PROVIDER_COLOR[r.provider] : "var(--muted)" }))} xLabel="momentum loading, Momentum mandate" /> : <Empty text="No data." />}
+          {byModel.length ? <Dumbbell rows={byModel.map((r) => ({ label: shortModel(r.model), before: r.offline?.mean ?? null, after: r.connected?.mean ?? null, note: r.share_invoked !== null ? `${pct(r.share_invoked)} searched` : "", color: (r.share_invoked ?? 0) > 0 ? providerColor(r.provider) : "var(--muted)" }))} xLabel="momentum loading, Momentum mandate" /> : <Empty text="No data." />}
         </ChartCard>
       </div>
       <div className="mt-6">

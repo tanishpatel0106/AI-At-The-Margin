@@ -95,7 +95,7 @@ export function Overview() {
       <BentoGrid className="mx-0 mb-10 max-w-none md:auto-rows-[11rem] md:grid-cols-4">
         <BentoGridItem className="md:col-span-2" header={
           <StatTile label="Calls completed" value={`${totals.completed.toLocaleString()} / ${planned.toLocaleString()}`}
-            sub={`A ${meta.planned.A} · B ${meta.planned.B} · C ${meta.planned.C} planned`}>
+            sub={(["A", "B", "C"] as const).filter((s) => meta.planned[s]).map((s) => `${s} ${meta.planned[s]}`).join(" · ") + " planned for the models that ran"}>
             <Meter value={totals.completed} max={planned} label="collection progress" />
           </StatTile>} />
         <BentoGridItem header={<StatTile label="Valid portfolios" value={totals.valid.toLocaleString()} sub={`${pct(totals.valid / Math.max(1, totals.completed))} of completed calls`} />} />

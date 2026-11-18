@@ -4,7 +4,7 @@ import { Heatmap } from "@/components/charts/Heatmap";
 import { DataTable, Segmented, SectionTitle } from "@/components/charts/Primitives";
 import { ColoredBars, StackedBars } from "@/components/charts/RC";
 import { modelOrder, providerOf, useBundle } from "@/lib/data";
-import { compact, num, pct, PROVIDER_COLOR, usd } from "@/lib/format";
+import { compact, num, pct, providerColor, usd } from "@/lib/format";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const OUTCOMES = [
@@ -43,7 +43,7 @@ export function Collection() {
     const rows = ops.filter((o) => o.model === m);
     const cost = rows.reduce((s, r) => s + (r.cost_usd ?? 0), 0);
     const valid = rows.reduce((s, r) => s + (r.valid ?? 0), 0);
-    return { model: m, cost, per_valid: valid ? cost / valid : 0, color: PROVIDER_COLOR[providerOf(meta, m)] };
+    return { model: m, cost, per_valid: valid ? cost / valid : 0, color: providerColor(providerOf(meta, m)) };
   }).filter((r) => r.cost > 0);
   const stageOps = ops.filter((o) => o.stage === stage);
   return (
