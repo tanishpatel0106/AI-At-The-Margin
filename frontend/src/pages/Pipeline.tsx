@@ -4,8 +4,8 @@ import { ChartCard } from "@/components/charts/ChartCard";
 import { DataTable, Pill, SectionTitle } from "@/components/charts/Primitives";
 import { GroupedBars } from "@/components/charts/RC";
 import { Timeline } from "@/components/ui/timeline";
-import { useBundle } from "@/lib/data";
-import { num, usd } from "@/lib/format";
+import { providersOf, useBundle } from "@/lib/data";
+import { num, providerLabel, usd } from "@/lib/format";
 import { statusIcon } from "./Overview";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -22,7 +22,7 @@ export function Pipeline() {
   const sources: any[] = wrds.sources ?? [];
   const probes = wrds.probes ?? {};
   const budget = status?.budget ?? {};
-  const budgetRows = ["A", "B", "C"].map((s) => ({ stage: `Stage ${s}`, estimate: budget.by_stage?.[s] ?? 0, cap: budget.caps?.[s] ?? 0 }));
+  const budgetRows = ["A", "B", "C"].filter((s) => meta.planned[s]).map((s) => ({ stage: `Stage ${s}`, estimate: budget.by_stage?.[s] ?? 0, cap: budget.caps?.[s] ?? 0 }));
   const timeline = phases.map((p: any) => ({
     title: `Phase ${p.phase}`,
     content: (
@@ -105,14 +105,14 @@ export function Pipeline() {
       )}
 
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
-        <ChartCard title="Model roster" subtitle="12 models across two providers; Stage C uses the flagship and mainstream frontier model of each.">
-          <DataTable dense rows={meta.roster.filter((m) => !m.optional)} columns={[
-            { key: "id", label: "Model" }, { key: "provider", label: "Provider" }, { key: "role", label: "Role" },
-            { key: "stages", label: "Stages", render: (r) => r.stages.join(" ") },
+        <ChartCard title="Model roster" subtitle={`${meta.roster.length} models with completed calls, across ${providersOf(meta).length} hosts. Models that have not run are not listed.`}>
+          <DataTable dense rows={meta.roster} columns={[
+            { key: "id", label: "Model" }, { key: "provider", label: "Host", render: (r) => providerLabel(r.provider) }, { key: "role", label: "Role" },
+            { key: "stages", label: "Stages run", render: (r) => r.stages.map((s: string) => `${s} (${r.calls_completed?.[s] ?? 0})`).join(" ") },
             { key: "knowledge_cutoff", label: "Cutoff", render: (r) => r.knowledge_cutoff ?? "–" },
-            { key: "price", label: "$ in / out per M", align: "right", render: (r) => `${num(r.price_in_per_m)} / ${num(r.price_out_per_m)}${r.price_verified ? "" : " *"}` },
+            { key: "price", label: "$ in / out per M", align: "right", render: (r) => r.price_in_per_m === null || r.price_out_per_m === null ? "–" : r.free_tier ? "free" : `${num(r.price_in_per_m)} / ${num(r.price_out_per_m)}` },
           ]} />
-          <p className="mt-2 text-[11px] text-[var(--muted)]">* placeholder price, set conservatively until confirmed.</p>
+          <p className="mt-2 text-[11px] text-[var(--muted)]">Stages run shows completed calls per stage. A dash means the price is not yet verified; no placeholder price is shown.</p>
         </ChartCard>
         <ChartCard title="Deviations from the paper" subtitle="Also recorded in docs/DEVIATIONS.md.">
           <DataTable dense rows={status?.deviations ?? []} columns={[

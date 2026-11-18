@@ -7,7 +7,7 @@ import { useOutsideClick } from "@/hooks/use-outside-click";
 import { loadDetail, modelOrder, useBundle, type PortfolioRow } from "@/lib/data";
 import { diverging } from "@/lib/colors";
 import { useData } from "@/lib/data";
-import { CORE_FACTORS, FACTOR_LABEL, num, pct, PROVIDER_COLOR, sectorName, shortModel, signed, usd } from "@/lib/format";
+import { CORE_FACTORS, FACTOR_LABEL, num, pct, providerColor, sectorName, shortModel, signed, usd } from "@/lib/format";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const OUTCOME_TONE: Record<string, "good" | "warn" | "bad" | "neutral"> = {
@@ -72,7 +72,7 @@ export function Explorer() {
           <motion.button layoutId={`card-${p.call_id}`} key={p.call_id} onClick={() => setActive(p)}
             className="grid w-full grid-cols-2 gap-2 border-b border-black/5 px-4 py-2 text-left text-xs transition hover:bg-black/[0.03] md:grid-cols-[110px_1.3fr_1fr_110px_70px_repeat(4,64px)_70px] dark:border-white/5 dark:hover:bg-white/[0.04]">
             <span className="font-mono text-[11px] text-[var(--muted)]">{p.call_id.slice(0, 10)}</span>
-            <span className="flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: PROVIDER_COLOR[p.provider] }} />{p.model_requested}</span>
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: providerColor(p.provider) }} />{p.model_requested}</span>
             <span className="text-[var(--ink-2)]">{p.stage} · {p.prompt_id} · rep {p.rep}{p.language !== "en" ? ` · ${p.language}` : ""}</span>
             <span><Pill tone={OUTCOME_TONE[p.outcome ?? "api_error"] ?? "neutral"}>{p.outcome ?? "–"}</Pill></span>
             <span className="text-[var(--ink-2)]">{p.search_enabled ? `${p.search_count ?? 0}×` : "off"}</span>

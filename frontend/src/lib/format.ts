@@ -15,7 +15,23 @@ export const SECTOR: Record<string, string> = {
   "60": "Real Estate",
 };
 export const SERIES = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", "var(--s6)", "var(--s7)", "var(--s8)"];
-export const PROVIDER_COLOR: Record<string, string> = { openai: "var(--openai)", anthropic: "var(--anthropic)" };
+export const PROVIDER_COLOR: Record<string, string> = {
+  openai: "var(--openai)", anthropic: "var(--anthropic)", deepseek: "#1baf7a", kimi: "#6250d6",
+  groq: "#eda100", openrouter: "#e87ba4", nvidia: "#008300", gemini: "#e34948",
+};
+export const PROVIDER_LABEL: Record<string, string> = {
+  openai: "OpenAI", anthropic: "Anthropic", deepseek: "DeepSeek", kimi: "Kimi", groq: "Groq",
+  openrouter: "OpenRouter", nvidia: "NVIDIA", gemini: "Gemini",
+};
+export const PROVIDER_SHORT: Record<string, string> = {
+  openai: "OA", anthropic: "AN", deepseek: "DS", kimi: "KI", groq: "GQ", openrouter: "OR", nvidia: "NV", gemini: "GM",
+};
+export function providerColor(provider: string | null | undefined): string {
+  return (provider && PROVIDER_COLOR[provider]) || "var(--muted)";
+}
+export function providerLabel(provider: string | null | undefined): string {
+  return (provider && PROVIDER_LABEL[provider]) || provider || "unknown";
+}
 
 export function num(v: unknown, digits = 2): string {
   if (v === null || v === undefined || Number.isNaN(Number(v))) return "–";

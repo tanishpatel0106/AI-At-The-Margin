@@ -2,8 +2,8 @@ import React, { useMemo, useState } from "react";
 import { ChartCard, Empty } from "@/components/charts/ChartCard";
 import { DataTable, Segmented, SectionTitle } from "@/components/charts/Primitives";
 import { Lines, Scatterplot } from "@/components/charts/RC";
-import { useBundle } from "@/lib/data";
-import { num, PROVIDER_COLOR, SERIES, shortModel, signed } from "@/lib/format";
+import { providersOf, useBundle } from "@/lib/data";
+import { num, providerColor, providerLabel, SERIES, shortModel, signed } from "@/lib/format";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export function Information() {
@@ -11,7 +11,8 @@ export function Information() {
   const st = analysis.staleness ?? {};
   const curves: any[] = st.curves ?? [];
   const rows: any[] = st.rows ?? [];
-  const [provider, setProvider] = useState<"openai" | "anthropic">("openai");
+  const hosts = providersOf(meta);
+  const [provider, setProvider] = useState<string>(hosts[0] ?? "openai");
   const offline = curves.filter((c) => c.cell === "offline" && meta.roster.find((m) => m.id === c.model)?.provider === provider);
   const connected = curves.filter((c) => c.cell !== "offline");
   const lags: number[] = st.lags ?? [];
@@ -25,16 +26,16 @@ export function Information() {
     for (const c of connected) row[c.model] = c.values[i];
     return row;
   });
-  const scatter = useMemo(() => ["openai", "anthropic"].map((p) => ({
-    name: p, color: PROVIDER_COLOR[p],
+  const scatter = useMemo(() => hosts.map((p) => ({
+    name: providerLabel(p), color: providerColor(p),
     points: rows.filter((r) => r.cell === "offline" && r.provider === p && r.stated_cutoff_lag_months !== null).map((r) => ({ x: r.stated_cutoff_lag_months, y: r.implied_lag_months, model: r.model })),
-  })), [rows]);
+  })).filter((g) => g.points.length > 0), [rows, hosts]);
   return (
     <div>
       <SectionTitle eyebrow="New analytics" title="Implied information date">
         The paper attributes the offline momentum failure to dated information but cannot date it. We can. Each model's offline Momentum-mandate books are re-measured on 12-1 month momentum computed at successively earlier dates (T, T−1m, …, T−18m). The lag at which the books look most momentum-like is the model's <b>implied information date</b>, set next to its stated knowledge cutoff. A model that searched should peak at lag 0.
       </SectionTitle>
-      <div className="mb-5"><Segmented id="info-prov" value={provider} onChange={setProvider} size="md" options={[{ value: "openai", label: "OpenAI models" }, { value: "anthropic", label: "Anthropic models" }]} /></div>
+      <div className="mb-5"><Segmented id="info-prov" value={provider} onChange={setProvider} size="md" options={hosts.map((p) => ({ value: p, label: `${providerLabel(p)} models` }))} /></div>
       <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
         <ChartCard title="Offline Momentum books, momentum measured k months back" subtitle={`Mean book loading on 12-1 momentum (z-score vs the universe) measured at each lag. Measurement dates: lag 0 = ${st.measure_dates?.["0"] ?? "T"}, lag 12 = ${st.measure_dates?.["12"] ?? "T−12m"}.`}
           table={<DataTable dense rows={lineData} columns={[{ key: "lag", label: "Lag (months)" }, ...offline.map((c) => ({ key: c.model, label: shortModel(c.model), align: "right" as const, render: (r: any) => signed(r[c.model]) }))]} />}>
