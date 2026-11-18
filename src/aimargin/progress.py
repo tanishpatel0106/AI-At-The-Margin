@@ -64,6 +64,8 @@ class Progress:
         self.last_log = self.started
         self.closed = False
         self.drawn = False
+        self._stop = threading.Event()
+        self._ticker: threading.Thread | None = None
 
     # ------------------------------------------------------------------ API
     def __enter__(self) -> Progress:
@@ -71,7 +73,23 @@ class Progress:
             with _LOCK:
                 _ACTIVE.append(self)
             self._draw(force=True)
+            # Redraw every second even when nothing finishes (slow hosts, retries), so the
+            # elapsed time keeps moving and a waiting run does not look frozen.
+            self._ticker = threading.Thread(target=self._tick, name=f"progress:{self.label}", daemon=True)
+            self._ticker.start()
         return self
+
+    def _tick(self) -> None:
+        while not self._stop.wait(1.0):
+            with _LOCK:
+                if self.closed:
+                    return
+                if self.interactive:
+                    # With nested bars only the innermost (last opened) one owns the line.
+                    if _ACTIVE and _ACTIVE[-1] is self:
+                        self._draw(force=True)
+                else:
+                    self._draw()
 
     def __exit__(self, *exc: Any) -> None:
         self.close()
@@ -101,6 +119,7 @@ class Progress:
     def close(self) -> None:
         if self.closed:
             return
+        self._stop.set()
         with _LOCK:
             self.closed = True
             if not self.on:

@@ -26,12 +26,29 @@ def _asof(ctx: Context, value: str | None) -> dt.date:
     return dt.date.fromisoformat(value) if value else ctx.default_asof()
 
 
+def _load_env_files() -> None:
+    """Read ``.env`` from the current folder and the repo root (shell variables win)."""
+    from pathlib import Path
+
+    from .settings import REPO_ROOT
+    from .utils import load_dotenv
+
+    paths = [Path.cwd() / ".env"]
+    if REPO_ROOT / ".env" != paths[0]:
+        paths.append(REPO_ROOT / ".env")
+    for i in range(len(paths)):
+        names = load_dotenv(paths[i])
+        if names:
+            log.info("loaded %d variable(s) from %s", len(names), paths[i])
+
+
 @click.group()
 @click.option("--demo", is_flag=True, help="Use the synthetic demo workspace (simulated models + synthetic WRDS).")
 @click.option("--data-dir", default=None, help="Live workspace root (default ./data or $AIM_DATA_DIR).")
 @click.pass_context
 def main(click_ctx: click.Context, demo: bool, data_dir: str | None) -> None:
     """AI at the Margin: LLM-portfolio replication pipeline."""
+    _load_env_files()
     if click_ctx.invoked_subcommand == "figures":
         from .settings import get_workspace
 

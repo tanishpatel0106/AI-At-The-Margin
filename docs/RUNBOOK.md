@@ -281,6 +281,12 @@ aim collect --stage A --roster budget --pilot 1
 - **Analysis.** Budget models are not OpenAI/Anthropic baseline models, so analyse them with
   `aim analyze --cohort expanded`.
 
+### Keys in a .env file
+
+`aim` reads `.env` from the current folder and from the repo root (both are git-ignored) before
+every command. Variables already set in the shell take precedence, blank values are skipped, and
+`export KEY=...`, quotes and `# comments` are understood.
+
 ### Progress and live spend
 
 Every long step shows a progress bar with elapsed time and ETA: `collect` (per call), `verify`
