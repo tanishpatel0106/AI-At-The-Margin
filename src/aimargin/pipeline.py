@@ -92,7 +92,22 @@ def load_master(ws: Workspace) -> pd.DataFrame | None:
     path = ws.processed / "security_master.parquet"
     if not path.exists():
         return None
-    return pd.read_parquet(path)
+    try:
+        return pd.read_parquet(path)
+    except Exception as exc:  # e.g. a file written by another pyarrow version that this one cannot read
+        log.warning("pyarrow could not read %s (%s); trying DuckDB's Parquet reader", path, exc)
+    try:
+        import duckdb
+
+        con = duckdb.connect()
+        try:
+            return con.execute("SELECT * FROM read_parquet(?)", [str(path)]).df()
+        finally:
+            con.close()
+    except Exception as exc:
+        log.warning("could not read the security master at %s (%s); holdings are left unresolved. "
+                    "Upgrade pyarrow (`pip install -U pyarrow`) or re-create it with `aim wrds pull`.", path, exc)
+        return None
 
 
 def resolve_holdings(ws: Workspace, store: Store, master: pd.DataFrame) -> dict[str, Any]:

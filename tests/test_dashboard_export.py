@@ -48,3 +48,23 @@ def test_dashboard_shows_only_models_that_ran(config, tmp_path):
     assert status["budget"]["unpriced_models"] == ["kimi-k2.6"]
     for text in ((target / "meta.json").read_text(), (target / "status.json").read_text()):
         assert "gemini-3.6-flash" not in text and "gpt-6-astra" not in text
+
+
+def test_unreadable_security_master_falls_back(tmp_path, monkeypatch):
+    import pandas as pd
+
+    from aimargin import pipeline
+
+    ws = Workspace("test", tmp_path, tmp_path / "docs")
+    ws.processed.mkdir(parents=True, exist_ok=True)
+    frame = pd.DataFrame({"gvkey": ["001690"], "tic": ["AAPL"]})
+    frame.to_parquet(ws.processed / "security_master.parquet", index=False)
+
+    def broken(*args, **kwargs):
+        raise OSError("Repetition level histogram size mismatch")
+
+    monkeypatch.setattr(pipeline.pd, "read_parquet", broken)
+    master = pipeline.load_master(ws)  # read through DuckDB instead
+    assert master is not None and master["tic"].tolist() == ["AAPL"]
+    (ws.processed / "security_master.parquet").write_bytes(b"not parquet")
+    assert pipeline.load_master(ws) is None  # unreadable everywhere: warn and carry on unresolved

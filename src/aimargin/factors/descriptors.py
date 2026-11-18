@@ -29,8 +29,8 @@ def market_return(returns: pd.DataFrame, caps: pd.DataFrame, members: list[str])
     for i in range(len(members)):
         if members[i] in have and members[i] in caps.columns:
             cols.append(members[i])
-    r = returns[cols]
-    w = caps[cols].shift(1).reindex(r.index)
+    r = returns[cols].astype(float)
+    w = caps[cols].astype(float).shift(1).reindex(r.index)
     valid = r.notna() & w.notna() & (w > 0)
     num = (r.where(valid, 0.0) * w.where(valid, 0.0)).sum(axis=1)
     den = w.where(valid, 0.0).sum(axis=1)
@@ -137,11 +137,12 @@ def cmra(log_excess: pd.DataFrame, end_pos: int, months: int, days_per_month: in
 def price_descriptors(returns: pd.DataFrame, rf: pd.Series, mkt: pd.Series, asof: pd.Timestamp,
                       cfg: dict) -> pd.DataFrame:
     """beta, hsigma, rstr, mom_12_1, dastd, cmra for every column of ``returns``."""
-    rows = returns.loc[:asof]
+    rows = returns.loc[:asof].astype(float)  # WRDS values can arrive as `object`; the maths needs floats
     if len(rows) == 0:
         return pd.DataFrame(index=returns.columns)
     end_pos = len(rows) - 1
-    rf_aligned = rf.reindex(rows.index).fillna(0.0)
+    rf_aligned = pd.to_numeric(rf.reindex(rows.index), errors="coerce").fillna(0.0)
+    mkt = pd.to_numeric(mkt, errors="coerce")
     excess = rows.sub(rf_aligned, axis=0)
     log_excess = np.log1p(rows).sub(np.log1p(rf_aligned), axis=0)
     mkt_excess = mkt.reindex(rows.index) - rf_aligned
