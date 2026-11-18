@@ -523,7 +523,11 @@ def refresh(obj: dict, asof: str | None, universe: str, draws: int | None) -> No
         steps.start("exposures")
         date = asof or latest_factor_run(ctx.ws, universe)[0]
         if date is not None:
-            compute_exposures(ctx.store, date, universe)
+            try:
+                compute_exposures(ctx.store, date, universe)
+            except RuntimeError as exc:  # a factor run recorded but its exposures are not in this database
+                log.warning("%s; continuing without factor exposures", exc)
+                date = None
         steps.start("analyze")
         result = run_all(ctx.ws, ctx.config, ctx.store, date, universe, draws, _cutoffs(ctx), master)
         steps.start("analyze all models")  # every host's models that ran; this is what the dashboard shows
