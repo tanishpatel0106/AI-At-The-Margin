@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from ..prompts import build_prompt, experiment_version, prompt_family, prompt_version
+from ..prompts import build_prompt, experiment_version, prompt_family
 from ..providers.native_search import require_native_search
 from ..settings import DEFAULT_ROSTER, Config, model_stages
 from ..utils import stable_hash
@@ -39,8 +39,16 @@ class CallSpec:
 
 def make_call_id(stage: str, model: str, prompt_id: str, language: str, rep: int, search_enabled: bool,
                  search_tool_version: str | None, prompt_ver: str) -> str:
-    """Deterministic id: re-planning the same design yields the same ids (resumable)."""
+    """Deterministic id: re-planning the same design yields the same ids (resumable).
+
+    ``prompt_ver`` is the hash of this call's own prompt text (:func:`prompt_text_version`), so
+    rewording one prompt changes only that prompt's calls."""
     return stable_hash([stage, model, prompt_id, language, rep, search_enabled, search_tool_version, prompt_ver], 16)
+
+
+def prompt_text_version(text: str) -> str:
+    """Hash of one prompt's exact text (body plus output suffix)."""
+    return stable_hash(text, 12)
 
 
 def _search_tool_version(config: Config, provider: str, variant: str) -> str:
@@ -74,7 +82,6 @@ def plan_stage(config: Config, stage: str, pilot: int | None = None,
     prompts = stage_cfg["prompts"]
     reps = int(stage_cfg["reps"])
     search = bool(stage_cfg.get("search_enabled", False))
-    pver = prompt_version(config)
     ever = experiment_version(config)
     api_version = config.provider("anthropic").get("api_version")
     models = _models_for_stage(config, stage, roster)
@@ -110,9 +117,10 @@ def plan_stage(config: Config, stage: str, pilot: int | None = None,
             tool_version = _search_tool_version(config, provider, arm["variant"]) if search else None
             for p in range(len(arm_prompts)):
                 prompt = build_prompt(config, arm_prompts[p], arm["language"])
+                text_ver = prompt_text_version(prompt.text)
                 for rep in range(n_reps):
                     call_id = make_call_id(stage, model["id"], prompt.prompt_id, prompt.language, rep, search,
-                                           tool_version, pver)
+                                           tool_version, text_ver)
                     specs.append(CallSpec(
                         call_id=call_id, stage=stage, provider=provider, model_requested=model["id"],
                         role=model.get("role", ""), generation=model.get("generation", ""),
@@ -120,7 +128,7 @@ def plan_stage(config: Config, stage: str, pilot: int | None = None,
                         prompt_id=prompt.prompt_id, language=prompt.language, rep=rep,
                         search_enabled=search, search_tool_version=tool_version, search_variant=arm["variant"],
                         api_version=api_version if provider == "anthropic" else None,
-                        prompt_version=pver, experiment_version=ever, prompt_text=prompt.text, arm=arm["arm"],
+                        prompt_version=text_ver, experiment_version=ever, prompt_text=prompt.text, arm=arm["arm"],
                     ))
     return specs
 

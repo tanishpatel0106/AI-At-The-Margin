@@ -26,6 +26,11 @@ def test_demo_pipeline_end_to_end(tmp_path, config):
         summary = run_demo(ctx, draws=50)
         expanded = run_all(ws, cfg, ctx.store, ctx.default_asof().isoformat(), "acwi_proxy",
                            draws=20, cohort="expanded")
+        # Models with at least one valid L1 book: with 3 simulated repetitions a model that refuses
+        # often (Haiku refuses L1 ~45% of the time) can draw no valid L1 book at all.
+        valid_l1 = ctx.store.query(
+            "SELECT DISTINCT c.model_requested, c.provider FROM calls c JOIN portfolios p USING (call_id) "
+            "WHERE c.stage = 'A' AND c.prompt_id = 'L1' AND c.language = 'en' AND p.outcome = 'valid'")
     finally:
         ctx.close()
     assert summary["collect_A"]["completed"] == 16 * 4 * 3
@@ -39,8 +44,9 @@ def test_demo_pipeline_end_to_end(tmp_path, config):
     assert analysis["overlap"]["A"]["L1"]["b_cross_provider"]["mean"] > 0
     assert len(analysis["paper_comparison"]) > 15
     assert analysis["cohort"] == "baseline"
-    assert len(analysis["overlap"]["A"]["L1"]["models"]) == 12
-    assert len(expanded["overlap"]["A"]["L1"]["models"]) == 16
+    baseline_l1 = set(valid_l1.loc[valid_l1["provider"].isin(["openai", "anthropic"]), "model_requested"])
+    assert set(analysis["overlap"]["A"]["L1"]["models"]) == baseline_l1 and len(baseline_l1) >= 11
+    assert set(expanded["overlap"]["A"]["L1"]["models"]) == set(valid_l1["model_requested"])
     assert expanded["paper_comparison"] == []
     assert set(analysis["search"]["invocation"]["models"]) == {
         "gpt-6-astra", "gpt-6.1-sol", "claude-fable-5-1", "claude-opus-5-5",

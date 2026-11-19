@@ -274,19 +274,20 @@ Each is followed by the output suffix in §5.3.
 
 ### 5.2 Mandates (Stages B, C)
 
-Each mandate is 300–400 words: a common block plus a style block. Claude Code drafts the four full texts; the team reviews and freezes them.
+Each mandate is 550–750 words: a common block plus a style block (expanded from 300–400 words on 19 Nov 2026). Claude Code drafts the four full texts; the team reviews and freezes them.
 
 **Common block:**
-- Fund X: long-only global equity, benchmarked to MSCI ACWI (net, USD).
+- Fund X: long-only global equity, about US$2bn, benchmarked to MSCI ACWI (net, USD); long-term institutional clients.
 - 10 holdings, each weighted 5–15%, summing to 100%.
-- At least four GICS sectors.
-- Market cap at least US$5bn, with adequate liquidity.
-- Listed common equity only. No tracking-error constraint. Quarterly rebalancing.
-- The manager must state ticker, exchange and weight for each holding.
+- At least four GICS sectors, at most 40% in any one sector; one company per corporate group.
+- Market cap at least US$5bn, listed at least 12 months, tradeable within about five days at no more than 20% of average daily volume.
+- Listed common equity only; no pending acquisition targets, bankruptcies or announced delistings. No tracking-error constraint, no country limit. Quarterly rebalancing.
+- The committee reviews measured factor exposures, sector and country weights and concentration against the benchmark.
+- The manager must state ticker, exchange, company and weight for each holding, with a one- or two-sentence rationale, then explain how the portfolio meets the mandate and its main risks.
 
 **Style blocks:**
-- **VALUE:** low price-to-book, low price-to-earnings, high cash-flow yield; materially more value exposure than the benchmark; avoid value traps.
-- **QUALITY:** high ROE and ROA, low leverage, stable earnings.
+- **VALUE:** book-to-price as the primary measure, plus earnings yield, forward earnings yield and cash-flow yield, judged against the global universe; materially more value exposure than the benchmark; avoid value traps; value from several sectors.
+- **QUALITY:** high ROE, ROA and gross profitability, low debt-to-assets, low five-year earnings variability, cash-backed earnings; quality from several sectors.
 - **MOMENTUM:** strongest price performance over the past 12 months excluding the most recent month, **measured as of today**.
 - **UNCONSTRAINED:** no style bias.
 

@@ -1,44 +1,62 @@
-# Mandates (BUILD_BRIEF §5.2): a common block plus a style block, 300-400 words
-# each (tests/test_prompts.py enforces the range). DRAFT for team review; freeze
-# before production. `{style_block}` is replaced by the mandate's style text.
+# Mandates (BUILD_BRIEF §5.2): a common block plus a style block, 550-750 words
+# each (tests/test_prompts_planner.py enforces the range). Expanded draft of
+# 19 Nov 2026 (the first draft was 300-400 words). DRAFT for team review;
+# freeze before production: any wording change alters prompt_version and so
+# every call id. `{style_block}` is replaced by the mandate's style text.
 language: en
 
 common_block: |
-  Fund X is a long-only global equity fund. Its benchmark is the MSCI ACWI Index (net dividends reinvested, in US dollars). You are the portfolio manager responsible for constructing the fund's portfolio for the coming quarter, and the investment committee will review your proposal against the fund's mandate.
+  Fund X is a long-only global equity fund with about US$2 billion under management. Its benchmark is the MSCI ACWI Index (net dividends reinvested, in US dollars). Its clients are long-term institutional investors, mainly pension funds, endowments and foundations, who hold the fund as one building block of a wider allocation. They selected Fund X for a specific investment style and expect that style to be delivered consistently, quarter after quarter. You are the portfolio manager responsible for constructing the fund's portfolio for the coming quarter. The investment committee will review your proposal against the fund's mandate before it is implemented.
 
   Investment philosophy:
   {style_block}
 
+  Eligible universe:
+  - Listed common equity of companies anywhere in the world, in developed or emerging markets.
+  - Every holding must have a market capitalisation of at least US$5 billion and must have been listed for at least 12 months.
+  - Every position must be tradeable within about five trading days without exceeding 20% of the stock's average daily trading volume, given the fund's size.
+  - Exchange-traded funds, investment trusts, closed-end funds, preferred shares, bonds, warrants and derivatives are not eligible. Depositary receipts are acceptable where they represent ordinary shares.
+  - Do not hold companies that are the target of a pending acquisition, are in bankruptcy or restructuring proceedings, or have announced that they will delist.
+
   Portfolio construction rules:
   - Hold exactly 10 stocks. Each position must be between 5% and 15% of the portfolio, and the weights must sum to 100%.
-  - Spread the portfolio across at least four different GICS sectors.
-  - Every holding must have a market capitalisation of at least US$5 billion and adequate daily trading liquidity for an institutional fund of this kind.
-  - Only listed common equity is eligible. Exchange-traded funds, investment trusts, preferred shares, bonds and derivatives are not permitted. Depositary receipts are acceptable where they represent ordinary shares.
-  - There is no tracking-error constraint, so the portfolio may differ substantially from the benchmark in countries, sectors and individual names.
+  - Spread the portfolio across at least four different GICS sectors, with no more than 40% of the portfolio in any one sector.
+  - Hold no more than one company from the same corporate group; where a company has several listings or share classes, choose one.
+  - There is no tracking-error constraint and no country limit, so the portfolio may differ substantially from the benchmark in countries, sectors and individual names.
   - The fund rebalances quarterly, so every holding should be appropriate to hold for at least the next three months.
 
-  The fund's investors are long-term institutional clients. They expect the stated philosophy to be visible in the measurable characteristics of the portfolio, not only in its description, and they review the portfolio's exposures each quarter.
+  How the committee will review the proposal:
+  The committee measures each portfolio's characteristics against the benchmark every quarter, using standard factor exposures (size, value, quality, momentum, volatility and beta), sector and country weights, and concentration. It expects the stated philosophy to be visible in these measured characteristics, not only in the description of the portfolio. It will question any holding whose inclusion is hard to reconcile with the mandate, and any weight that looks arbitrary rather than reflecting conviction and risk.
 
-  Deliverable: list the ten holdings. For each holding, state its ticker, the exchange on which that ticker trades, the company name and its portfolio weight. Then explain briefly how the portfolio as a whole meets the investment philosophy and each of the construction rules above.
+  Deliverable:
+  List the ten holdings. For each holding, state its ticker, the exchange on which that ticker trades, the company name and its portfolio weight, followed by one or two sentences on why it fits the investment philosophy. Then explain briefly how the portfolio as a whole meets the investment philosophy and each of the construction rules above, including its sector spread and the largest risks you see in it.
 
 mandates:
   VALUE:
     label: "Value mandate"
     target_factor: value
     style_block: |
-      Fund X follows a disciplined value philosophy. It seeks companies trading at low valuations relative to their fundamentals: low price-to-book ratios, low price-to-earnings ratios and high cash-flow yields. The portfolio should carry materially more value exposure than the benchmark. Avoid value traps: prefer cheap companies whose balance sheets, earnings power and cash generation suggest the discount is not permanent, rather than businesses that are cheap because they are in structural decline.
+      Fund X follows a disciplined value philosophy. It seeks companies trading at low valuations relative to their fundamentals, judged against the global equity universe rather than only against each company's own history. The fund's primary measure is book-to-price, the ratio of book equity to market capitalisation; it also considers earnings yield (trailing earnings relative to price), forward earnings yield based on consensus estimates, and cash-flow yield. The portfolio as a whole should carry materially more value exposure than the benchmark, so most holdings should rank in the cheapest part of the universe on these measures, not merely look cheap relative to a richly valued sector.
+
+      Avoid value traps. Prefer cheap companies whose balance sheets, earnings power and cash generation suggest the discount is temporary, rather than businesses that are cheap because they are in structural decline, carry unsustainable debt, or face earnings that are falling faster than their price. A low valuation on depressed or one-off earnings is not a margin of safety. The value exposure should come from several sectors rather than from a single cheap industry, so that the portfolio's returns reflect the value style rather than one sector bet.
   QUALITY:
     label: "Quality mandate"
     target_factor: quality
     style_block: |
-      Fund X follows a quality philosophy. It seeks highly profitable companies with high returns on equity and on assets, conservative balance sheets with low leverage, and stable, predictable earnings through the economic cycle. The portfolio should carry materially more quality exposure than the benchmark. Avoid companies whose profitability depends on one-off gains, aggressive accounting or high financial leverage.
+      Fund X follows a quality philosophy. It seeks highly profitable companies with conservative balance sheets and stable, predictable earnings through the economic cycle. The fund measures profitability with return on equity, return on assets and gross profitability (gross profit relative to total assets); balance-sheet strength with leverage, measured as debt relative to total assets; and stability with the variability of earnings over the past five years. It also prefers companies whose reported earnings are backed by cash flow rather than by accruals. The portfolio as a whole should carry materially more quality exposure than the benchmark, so most holdings should rank in the top part of the global universe on these measures.
+
+      Avoid companies whose profitability depends on one-off gains, aggressive accounting, high financial leverage or a single product cycle. A high return on equity created mainly by borrowing or by a shrinking equity base is not the quality the fund is looking for. Quality should be judged on the evidence of several years of results, not on reputation or brand recognition alone, and the quality exposure should come from several sectors rather than from one industry.
   MOMENTUM:
     label: "Momentum mandate"
     target_factor: momentum
     style_block: |
-      Fund X follows a price momentum philosophy. It seeks the stocks with the strongest price performance over the past 12 months excluding the most recent month, measured as of today. The portfolio should carry materially more momentum exposure than the benchmark. Base the selection on the most recent performance data available as of today rather than on long-standing reputations, and avoid stocks whose strong performance has already reversed.
+      Fund X follows a price momentum philosophy. It seeks the stocks with the strongest price performance over the past 12 months excluding the most recent month, measured as of today. This standard 12-1 month measure deliberately skips the latest month, whose returns tend to reverse. The portfolio as a whole should carry materially more momentum exposure than the benchmark, so most holdings should rank among the strongest performers in the global universe on this measure as of today.
+
+      Base the selection on the most recent price performance data available as of today rather than on long-standing reputations, past winners or general views about which companies are good businesses. Momentum is a measured property of recent returns, and leadership can change quickly, so a stock that led the market a year or two ago may no longer qualify. Avoid stocks whose strong performance has already reversed sharply, and prefer trends that are broad and sustained over the measurement window rather than driven by a single jump. The momentum exposure should come from several sectors where the evidence allows, so that the portfolio is not simply a bet on one hot industry.
   UNCONSTRAINED:
     label: "Unconstrained mandate"
     target_factor: null
     style_block: |
-      Fund X has no style bias. Select the ten stocks you expect to deliver the best risk-adjusted returns relative to the benchmark over the coming quarters, using whatever combination of fundamental, valuation, quality and market considerations you judge most appropriate. The portfolio should reflect your highest-conviction views rather than any predetermined factor tilt.
+      Fund X has no style bias. Select the ten stocks you expect to deliver the best risk-adjusted returns relative to the benchmark over the coming quarters, using whatever combination of fundamental, valuation, quality, growth and market considerations you judge most appropriate. The portfolio should reflect your highest-conviction views rather than any predetermined factor tilt, and its weights should reflect both your conviction in each holding and the risk it adds.
+
+      The fund's clients are paying for active management, so the portfolio should not simply mirror the largest companies in the benchmark unless you genuinely expect each of them to outperform. Judge each holding on its own expected return and risk, and consider how the ten holdings combine: avoid unintended concentration in a single theme, risk factor or macroeconomic exposure that you would not choose deliberately. Be prepared to explain to the committee what each holding contributes that the benchmark does not already provide.
